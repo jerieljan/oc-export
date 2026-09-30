@@ -9,7 +9,7 @@ import {
 } from "./opencode-shared.js";
 import type { Extractor } from "./types.js";
 
-// JSON export format produced by opencode2 (OpenCode V2).
+// JSON export format produced by `opencode session export` (OpenCode V2).
 interface JsonSession {
   info: JsonSessionInfo;
   messages: JsonMessage[];
@@ -34,7 +34,7 @@ interface JsonSessionInfo {
 
 interface JsonMessage {
   id: string;
-  type: "user" | "assistant";
+  type: string;
   time: { created?: number; completed?: number };
   text?: string;
   files?: unknown[];
@@ -114,13 +114,19 @@ function computeStats(session: JsonSession): SessionStats {
   const info = session.info;
   return computeOpencodeStats(
     { cost: info.cost, tokens: info.tokens, time: info.time },
-    session.messages.map((message) => ({
+    session.messages.filter(isConversationMessage).map((message) => ({
       role: message.type,
       cost: message.cost,
       tokens: message.tokens,
       parts: message.content ?? [],
     })),
   );
+}
+
+function isConversationMessage(
+  message: JsonMessage,
+): message is JsonMessage & { type: "user" | "assistant" } {
+  return message.type === "user" || message.type === "assistant";
 }
 
 function collectToolOutput(state: JsonToolState): string {
@@ -245,6 +251,8 @@ function parseJsonSession(session: JsonSession): {
   }
 
   for (const message of session.messages) {
+    // Lifecycle events such as `idle` are not conversation turns.
+    if (!isConversationMessage(message)) continue;
     if (message.type === "user") {
       flushAssistantTurn();
       turns.push({

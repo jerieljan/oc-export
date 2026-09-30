@@ -10,12 +10,11 @@ function normalizeRow(row: SessionRow): SessionRow {
 
 export const opencode2Source: Source = createSqliteSessionSource({
   name: "opencode2",
-  label: "Opencode2",
+  label: "OpenCode V2",
   table: "session_v2",
   // V2 also links forked sessions to their origin via fork_session_id.
   childWhere: "parent_id = $parentId OR fork_session_id = $parentId",
-  // Newer opencode2 builds take the session ID as a positional argument
-  // (the old -s flag was removed).
-  exportCommand: (id) => ["opencode2", "export", id],
+  // V2 is now installed as opencode; exports live under the session command.
+  exportCommand: (id) => ["opencode", "session", "export", id],
   normalizeRow,
 });

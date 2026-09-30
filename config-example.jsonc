@@ -15,7 +15,8 @@
 
   // Default session source. Valid values are "opencode", "opencode2", "claude",
   // "pi", and "codex". Can be overridden with --extractor on the command line.
-  "extractor": "opencode",
+  // "opencode2" uses OpenCode V2 installed as the `opencode` CLI.
+  "extractor": "opencode2",
 
   // Display name used on the user-turn badge in exported HTML. When set,
   // the badge text is rendered in uppercase via CSS.

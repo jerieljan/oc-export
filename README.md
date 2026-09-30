@@ -44,8 +44,8 @@ These options are configured either via flags or the config.jsonc file. See the 
 ### Requirements
 
 - Node 20+ **or** a working Bun setup.
-- The `opencode` CLI must be installed and on PATH for `--session` and interactive picker modes.
-- When using the OpenCode V2 extractor, the `opencode2` CLI must be installed and on PATH.
+- OpenCode V2 must be installed as `opencode` and on PATH for the default `--session` and interactive picker modes. The source name remains `opencode2`.
+- The legacy `opencode` source requires the V1 CLI and database.
 - When using the Claude Code extractor, this project reads `~/.claude/projects` directly.
 - When using the Codex extractor, this project reads `~/.codex` directly; no extra CLI is needed.
 - When using summarization, the `llm` CLI must be installed.
@@ -99,8 +99,8 @@ Scroll down to the Usage section if you want to know more.
 
 These are the supported formats. This is a work in progress.
 
-- **OpenCode JSON exports** (primary format, V1)
-- **OpenCode V2 JSON exports** via `opencode2 export` (experimental)
+- **OpenCode V2 JSON exports** via `opencode session export` (default source: `opencode2`)
+- **OpenCode V1 JSON exports** (legacy source: `opencode`)
 - **Claude Code JSONL exports** (experimental)
 - **Pi JSONL exports** (experimental)
 - **OpenAI Codex rollout JSONL exports** (experimental)
@@ -399,7 +399,7 @@ oc-export --extractor claude --output report
 # Produces: report.jsonl, report.html
 ```
 
-Use OpenCode V2 (opencode2) sessions:
+Use OpenCode V2 sessions (the default source, named `opencode2`):
 
 ```bash
 oc-export --extractor opencode2
@@ -532,7 +532,7 @@ oc-export --config ~/.oc-export.jsonc session.json
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `raw` | boolean | `false` | Skip sanitization by default |
-| `extractor` | string | `opencode` | Default session source: `opencode`, `opencode2`, `claude`, `pi`, or `codex` |
+| `extractor` | string | `opencode2` | Default session source: `opencode2` (OpenCode V2 via the `opencode` CLI), `opencode` (legacy V1), `claude`, `pi`, or `codex` |
 | `username` | string | — | Display name used on the user-turn badge, rendered in uppercase |
 | `picker.databasePath` | string | `~/.local/share/opencode/opencode.db` | Path to the OpenCode SQLite database |
 | `picker.limit` | number | `20` | Number of recent sessions shown in the interactive picker and `ls` |

@@ -150,7 +150,7 @@ export const DEFAULT_CODEX_CONFIG: CodexConfig = {
 
 export const DEFAULT_CONFIG: ResolvedConfig = {
   raw: false,
-  extractor: "opencode",
+  extractor: "opencode2",
   picker: DEFAULT_PICKER_CONFIG,
   claude: DEFAULT_CLAUDE_CONFIG,
   pi: DEFAULT_PI_CONFIG,

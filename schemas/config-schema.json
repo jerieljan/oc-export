@@ -19,7 +19,7 @@
     "extractor": {
       "type": "string",
       "enum": ["opencode", "opencode2", "claude", "pi", "codex"],
-      "default": "opencode",
+      "default": "opencode2",
       "description": "Default session source. Valid values are 'opencode', 'opencode2', 'claude', 'pi', and 'codex'."
     },
     "username": {
