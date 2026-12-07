@@ -127,11 +127,17 @@ export interface ResolvedConfig {
   navigation?: ResolvedNavigationConfig;
 }
 
+function defaultDatabasePath(): string {
+  const dataHome = process.env.XDG_DATA_HOME;
+  const base =
+    dataHome && path.isAbsolute(dataHome) ? dataHome : path.join(os.homedir(), ".local/share");
+  return path.join(base, "opencode/opencode.db");
+}
+
 export const DEFAULT_PICKER_CONFIG: PickerConfig = {
-  databasePath: path.join(
-    process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local/share"),
-    "opencode/opencode.db",
-  ),
+  get databasePath() {
+    return defaultDatabasePath();
+  },
   limit: 20,
 };
 

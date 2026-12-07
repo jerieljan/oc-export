@@ -533,7 +533,7 @@ oc-export --config ~/.oc-export.jsonc session.json
 | `raw` | boolean | `false` | Skip sanitization by default |
 | `extractor` | string | `opencode2` | Default session source: `opencode2` (OpenCode V2 via the `opencode` CLI), `opencode` (legacy V1), `claude`, `pi`, or `codex` |
 | `username` | string | — | Display name used on the user-turn badge, rendered in uppercase |
-| `picker.databasePath` | string | `$XDG_DATA_HOME/opencode/opencode.db` | Path to the OpenCode SQLite database. When `XDG_DATA_HOME` is unset or empty, the base directory is `~/.local/share`. |
+| `picker.databasePath` | string | `$XDG_DATA_HOME/opencode/opencode.db` | Path to the OpenCode SQLite database. Unless `XDG_DATA_HOME` is an absolute path, the base directory is `~/.local/share`. |
 | `picker.limit` | number | `20` | Number of recent sessions shown in the interactive picker and `ls` |
 | `claude.projectsPath` | string | `~/.claude/projects` | Path to the Claude Code projects directory |
 | `claude.limit` | number | `picker.limit` | Number of recent Claude sessions shown in the interactive picker and `ls` |

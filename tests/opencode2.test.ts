@@ -6,6 +6,40 @@ import path from "node:path";
 import { loadConfig } from "../src/config.js";
 import { extractSession } from "../src/extractors/index.js";
 
+test("loadConfig resolves the OpenCode database path on each call", () => {
+  const previous = process.env.XDG_DATA_HOME;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "oc-config-"));
+  try {
+    const config = path.join(root, "config.json");
+    const missing = path.join(root, "missing.json");
+    fs.writeFileSync(config, "{}");
+    const fallback = path.join(os.homedir(), ".local/share");
+    for (const [value, expectedBase] of [
+      [root, root],
+      [undefined, fallback],
+      ["", fallback],
+      ["relative/data", fallback],
+    ] as const) {
+      if (value === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = value;
+      for (const file of [missing, config]) {
+        expect(loadConfig(file).picker.databasePath).toBe(
+          path.join(expectedBase, "opencode/opencode.db"),
+        );
+      }
+    }
+
+    process.env.XDG_DATA_HOME = root;
+    const databasePath = path.join(root, "custom.db");
+    fs.writeFileSync(config, JSON.stringify({ picker: { databasePath } }));
+    expect(loadConfig(config).picker.databasePath).toBe(databasePath);
+  } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("default source exports V2 sessions using the current opencode CLI", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "oc-v2-"));
   try {

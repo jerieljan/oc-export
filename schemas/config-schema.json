@@ -33,7 +33,7 @@
       "properties": {
         "databasePath": {
           "type": "string",
-          "description": "Path to the local OpenCode SQLite database. Defaults to opencode/opencode.db under XDG_DATA_HOME or ~/.local/share. The ~ prefix expands to the home directory."
+          "description": "Path to the local OpenCode SQLite database. Defaults to opencode/opencode.db under XDG_DATA_HOME if it is an absolute path, otherwise under ~/.local/share. The ~ prefix expands to the home directory."
         },
         "limit": {
           "type": "number",
