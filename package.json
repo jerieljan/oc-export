@@ -1,6 +1,6 @@
 {
   "name": "oc-export",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Export and render chat sessions to standalone HTML files.",
   "type": "module",
   "bin": {
