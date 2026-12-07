@@ -4,8 +4,10 @@ import path from "node:path";
 import readline from "node:readline";
 import type { ResolvedConfig } from "../config.js";
 import { openDatabase } from "../db.js";
+import { codexParentId, isRolloutFile, openTranscript } from "../rollout.js";
 import { isMetaPrompt } from "./claude.js";
 import { isInjectedPrompt } from "./codex.js";
+import { codexStatePath, readThreadMetadata, type ThreadMetadata } from "./codex-state.js";
 import { normalizeDirectory } from "./session-list.js";
 
 export interface SessionReference {
@@ -142,6 +144,7 @@ export async function scanSessionInventory(
       ? [
           { role: "sessions", path: config.codex.sessionsPath },
           { role: "archives", path: config.codex.archivedPath },
+          { role: "database", path: codexStatePath(config.codex) },
           {
             role: "index",
             path: path.join(path.dirname(config.codex.sessionsPath), "session_index.jsonl"),
@@ -205,7 +208,9 @@ export async function scanSessionInventory(
           if (entry.isDirectory()) visit(full, false);
           else if (
             entry.isFile() &&
-            (entry.name.endsWith(".jsonl") || entry.name === "sessions-index.json")
+            (entry.name.endsWith(".jsonl") ||
+              (extractor === "codex" && isRolloutFile(entry.name)) ||
+              entry.name === "sessions-index.json")
           )
             files.push(full);
           else if (entry.isSymbolicLink())
@@ -219,7 +224,7 @@ export async function scanSessionInventory(
     return files.sort();
   };
   const readLines = async (file: string, consume: (record: RecordValue, line: number) => void) => {
-    const stream = fs.createReadStream(file, { encoding: "utf8" });
+    const stream = openTranscript(file);
     const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
     let number = 0;
     let readable = true;
@@ -393,7 +398,14 @@ export async function scanSessionInventory(
     const archiveFiles = extractor === "codex" ? walk(config.codex.archivedPath, true) : [];
     const archives = new Set(archiveFiles);
     const index = new Map<string, RecordValue>();
+    let threads = new Map<string, ThreadMetadata>();
     if (extractor === "codex") {
+      const dbPath = codexStatePath(config.codex);
+      try {
+        threads = await readThreadMetadata(dbPath);
+      } catch (error) {
+        ioWarning(dbPath, error);
+      }
       const indexPath = path.join(path.dirname(root), "session_index.jsonl");
       try {
         fs.accessSync(indexPath, fs.constants.R_OK);
@@ -431,7 +443,8 @@ export async function scanSessionInventory(
           )
         : [];
     for (const file of [...files, ...archiveFiles, ...indexedFiles]) {
-      if (!file.endsWith(".jsonl") || scannedPaths.has(file)) continue;
+      const supported = extractor === "codex" ? isRolloutFile(file) : file.endsWith(".jsonl");
+      if (!supported || scannedPaths.has(file)) continue;
       scannedPaths.add(file);
       let id: string | null = null;
       let cwd: string | null = null;
@@ -457,13 +470,11 @@ export async function scanSessionInventory(
         ) {
           legacyId = string(record.id);
         }
-        if (extractor === "codex" && record.type === "session_meta") {
+        if (extractor === "codex" && record.type === "session_meta" && !id) {
           recognized = true;
           id = string(payload.id) ?? string(payload.session_id);
           cwd = string(payload.cwd);
-          parent = string(payload.parent_thread_id);
-          const spawn = object(object(object(payload.source).subagent).thread_spawn);
-          parent ??= string(spawn.parent_thread_id);
+          parent = codexParentId(payload) ?? null;
           fork = string(payload.forked_from_id);
         } else if (extractor === "pi" && record.type === "session") {
           recognized = true;
@@ -574,8 +585,9 @@ export async function scanSessionInventory(
       const row = base(extractor, id);
       const indexedTitle =
         string(indexed?.thread_name) ?? titlePrompt(indexed?.firstPrompt, extractor);
-      row.title = indexedTitle ?? title ?? row.title;
-      row.title_basis = indexedTitle ? "index" : titleBasis;
+      const thread = threads.get(id);
+      row.title = thread?.name ?? indexedTitle ?? title ?? row.title;
+      row.title_basis = thread?.name ? "database" : indexedTitle ? "index" : titleBasis;
       row.directory = cwd ?? string(indexed?.projectPath);
       row.directory_basis = cwd ? "session_metadata" : row.directory ? "index" : null;
       row.directory_semantics = cwd
@@ -591,7 +603,8 @@ export async function scanSessionInventory(
       } catch (error) {
         ioWarning(file, error);
       }
-      row.metadata_updated_at = timestamp(indexed?.updated_at ?? indexed?.modified) ?? mtime;
+      row.metadata_updated_at =
+        timestamp(thread?.updated_at ?? indexed?.updated_at ?? indexed?.modified) ?? mtime;
       row.last_message_at = lastMessage;
       row.last_tool_event_at = lastTool;
       const activity = latest(lastMessage, lastTool);

@@ -6,6 +6,9 @@ import path from "node:path";
 import Ajv from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { parseArgs } from "../src/cli-args.js";
+import { loadConfig } from "../src/config.js";
+import { listSessions } from "../src/sources/codex.js";
+import { codexStatePath } from "../src/sources/codex-state.js";
 
 const ajv = new Ajv({ allErrors: true, strict: true });
 addFormats(ajv);
@@ -679,3 +682,124 @@ test("schema rejects invalid contracts and accepts additive fields", () =>
       expect(validateInventory(invalid)).toBe(false);
     }
   }));
+
+test("Codex lists and exports a compressed archived fork with its current thread name", () =>
+  fixture("codex", (root, _storage, run) => {
+    const archive = path.join(root, "archive");
+    fs.mkdirSync(archive);
+    const transcript = [
+      {
+        type: "session_meta",
+        payload: { id: "fork-id", cwd: "/fork", forked_from_id: "original" },
+      },
+      { type: "session_meta", payload: { id: "original", cwd: "/original" } },
+      {
+        type: "response_item",
+        timestamp: iso(1),
+        payload: {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "A compressed prompt" }],
+        },
+      },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
+    const file = path.join(archive, "rollout.jsonl.zst");
+    fs.writeFileSync(file, Bun.zstdCompressSync(Buffer.from(transcript)));
+    const db = new Database(path.join(root, "state_5.sqlite"));
+    db.run("CREATE TABLE threads(id TEXT, name TEXT, updated_at INTEGER, updated_at_ms INTEGER)");
+    db.run("INSERT INTO threads VALUES ('fork-id', 'Named fork', 1, 1234)");
+    db.close();
+    jsonl(path.join(root, "session_index.jsonl"), [{ id: "fork-id", thread_name: "Old name" }]);
+
+    expect(JSON.parse(run("--json").stdout.toString())).toEqual([
+      { id: "fork-id", title: "Named fork", directory: "/fork", time_updated: 1234 },
+    ]);
+    expect(JSON.parse(run("--json-extended").stdout.toString()).sessions[0]).toMatchObject({
+      id: "fork-id",
+      title: "Named fork",
+      title_basis: "database",
+      archived: true,
+      fork_session_id: "original",
+    });
+    const exportResult = Bun.spawnSync([
+      process.execPath,
+      cli,
+      "--config",
+      path.join(root, "config.json"),
+      "--session",
+      "fork-id",
+      "--output",
+      path.join(root, "report"),
+    ]);
+    expect(exportResult.exitCode).toBe(0);
+    expect(fs.readFileSync(path.join(root, "report.jsonl"), "utf8")).toContain(
+      '"thread_name":"Named fork"',
+    );
+    expect(fs.readFileSync(path.join(root, "report.html"), "utf8")).toContain(
+      "A compressed prompt",
+    );
+    expect(
+      Bun.spawnSync([process.execPath, cli, "--config", path.join(root, "config.json"), file])
+        .exitCode,
+    ).toBe(0);
+    expect(fs.readFileSync(path.join(archive, "rollout.html"), "utf8")).toContain(
+      "A compressed prompt",
+    );
+  }));
+
+test("Codex loads current environment paths and keeps explicit stores independent", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "oc-codex-env-"));
+  const configPath = path.join(root, "config.json");
+  const originalHome = process.env.CODEX_HOME;
+  const originalSqlite = process.env.CODEX_SQLITE_HOME;
+  try {
+    process.env.CODEX_HOME = "~/example-codex";
+    process.env.CODEX_SQLITE_HOME = "~/example-sqlite";
+    const defaults = loadConfig(configPath);
+    expect(defaults.codex.sessionsPath).toBe(path.join(os.homedir(), "example-codex", "sessions"));
+    expect(codexStatePath(defaults.codex)).toBe(
+      path.join(os.homedir(), "example-sqlite", "state_5.sqlite"),
+    );
+
+    process.env.CODEX_HOME = root;
+    fs.writeFileSync(configPath, "{}");
+    const sessions = path.join(root, "sessions");
+    const file = path.join(sessions, "session.jsonl");
+    jsonl(file, [{ type: "session_meta", payload: { id: "one", cwd: "/project" } }]);
+    fs.utimesSync(file, 1000, 1000);
+    for (const [location, updated] of [
+      ["first", 123],
+      ["second", 0],
+      [".", null],
+    ] as const) {
+      const dir = path.join(root, location);
+      fs.mkdirSync(dir, { recursive: true });
+      const db = new Database(path.join(dir, "state_5.sqlite"));
+      try {
+        db.run("CREATE TABLE threads(id TEXT, name TEXT, updated_at INTEGER)");
+        db.run("INSERT INTO threads VALUES ('one', ?, ?)", [location, updated]);
+      } finally {
+        db.close();
+      }
+      if (location === ".") {
+        // Even an explicit path equal to the default selects its adjacent database.
+        fs.writeFileSync(configPath, JSON.stringify({ codex: { sessionsPath: sessions } }));
+      } else {
+        process.env.CODEX_SQLITE_HOME = dir;
+      }
+      const config = loadConfig(configPath);
+      expect(config.codex.archivedPath).toBe(path.join(root, "archived_sessions"));
+      expect(await listSessions({ config })).toMatchObject([
+        { id: "one", title: location, time_updated: updated ? updated * 1000 : 1000000 },
+      ]);
+    }
+  } finally {
+    if (originalHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = originalHome;
+    if (originalSqlite === undefined) delete process.env.CODEX_SQLITE_HOME;
+    else process.env.CODEX_SQLITE_HOME = originalSqlite;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
