@@ -24,9 +24,9 @@
 
   // Options for the interactive session picker and --session lookups.
   "picker": {
-    // Path to the local Opencode SQLite database. The ~ prefix is expanded
-    // to your home directory.
-    "databasePath": "~/.local/share/opencode/opencode.db",
+    // OpenCode stores its database under XDG_DATA_HOME or ~/.local/share.
+    // Uncomment to override the path.
+    // "databasePath": "~/custom/opencode.db",
 
     // Number of recent sessions shown in the interactive picker.
     "limit": 20

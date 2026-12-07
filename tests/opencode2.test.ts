@@ -10,8 +10,10 @@ test("default source exports V2 sessions using the current opencode CLI", () => 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "oc-v2-"));
   try {
     const config = path.join(root, "config.json");
-    const databasePath = path.join(root, "opencode.db");
-    fs.writeFileSync(config, JSON.stringify({ picker: { databasePath } }));
+    const dataHome = path.join(root, "data");
+    const databasePath = path.join(dataHome, "opencode", "opencode.db");
+    fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+    fs.writeFileSync(config, "{}");
     expect(loadConfig(config).extractor).toBe("opencode2");
     expect(loadConfig(path.join(root, "missing.json")).extractor).toBe("opencode2");
     const db = new Database(databasePath);
@@ -50,7 +52,7 @@ printf '%s\\n' '{"info":{"id":"ses_current","title":"Current session"},"messages
         output,
         "--raw",
       ],
-      { env: { ...process.env, PATH: root }, stdin: "ignore" },
+      { env: { ...process.env, PATH: root, XDG_DATA_HOME: dataHome }, stdin: "ignore" },
     );
     expect(result.stderr.toString()).toBe("");
     expect(result.exitCode).toBe(0);

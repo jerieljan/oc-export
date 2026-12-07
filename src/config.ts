@@ -128,7 +128,10 @@ export interface ResolvedConfig {
 }
 
 export const DEFAULT_PICKER_CONFIG: PickerConfig = {
-  databasePath: path.join(os.homedir(), ".local/share/opencode/opencode.db"),
+  databasePath: path.join(
+    process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local/share"),
+    "opencode/opencode.db",
+  ),
   limit: 20,
 };
 
