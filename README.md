@@ -111,7 +111,9 @@ Open WebUI exports may contain multiple conversation branches; only the currentl
 
 Claude Code sessions are read directly from `~/.claude/projects`. Subagent conversations are inlined into the parent session as tool-call blocks.
 
-Codex sessions are read directly from `~/.codex/sessions` and `~/.codex/archived_sessions` (modern rollout format; legacy pre-0.4x rollouts are skipped). Session titles come from `~/.codex/session_index.jsonl` when available, falling back to the first user prompt. Codex subagent sessions (rollouts with a `parent_thread_id`) are exported as a family: the parent HTML links to each child and the child links back to the parent. Reasoning text is only available when Codex stored readable summaries; encrypted reasoning cannot be recovered.
+The Codex source reads plain transcripts (`.jsonl`) and Zstandard-compressed transcripts (`.jsonl.zst`) from the `sessions` and `archived_sessions` directories under `CODEX_HOME` (default `~/.codex`). You can also render a compressed file directly with `oc-export rollout.jsonl.zst`. Session exports write plain JSONL and HTML. Legacy pre-0.4x rollouts are skipped.
+
+The exporter reads thread names and update times from Codex’s optional `state_5.sqlite` database, using `CODEX_SQLITE_HOME` for the default sessions directory when set. If you configure `codex.sessionsPath` explicitly, the exporter looks for the database in its parent directory. If a thread has no stored name, it uses `session_index.jsonl`, then the first user prompt. Codex subagent sessions (rollouts with a `parent_thread_id`) are exported as a family: the parent HTML links to each child and the child links back to the parent. Reasoning text is only available when Codex stored readable summaries; encrypted reasoning cannot be recovered.
 
 OpenCode, OpenCode V2, and Codex sessions that spawn subagents (or forks) are exported as a family: the parent HTML links to each child session and the child HTML links back to the parent. Choosing a parent session in the picker or via `--session` exports the parent and all of its children.
 
@@ -215,6 +217,7 @@ oc-export ls --extractor claude --limit 100 --json-extended /path/to/project
     "roots": [
       { "role": "sessions", "path": "/data/codex/sessions", "normalized_path": "/data/codex/sessions" },
       { "role": "archives", "path": "/data/codex/archived_sessions", "normalized_path": "/data/codex/archived_sessions" },
+      { "role": "database", "path": "/data/codex/state_5.sqlite", "normalized_path": "/data/codex/state_5.sqlite" },
       { "role": "index", "path": "/data/codex/session_index.jsonl", "normalized_path": "/data/codex/session_index.jsonl" }
     ],
     "started_at": "2026-09-24T10:30:00.000Z",

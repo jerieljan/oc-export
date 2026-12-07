@@ -1,11 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
+import { text as readText } from "node:stream/consumers";
+import {
+  type CodexParentMetadata,
+  codexParentId,
+  isRolloutFile,
+  openTranscript,
+} from "../rollout.js";
+import { codexStatePath, readThreadMetadata, type ThreadMetadata } from "./codex-state.js";
 import { selectRecentSessions } from "./session-list.js";
 import type { SessionRow, Source, SourceOptions } from "./types.js";
-
-// Reads OpenAI Codex rollout files directly from ~/.codex/sessions and
-// ~/.codex/archived_sessions. Titles come from ~/.codex/session_index.jsonl
-// (a rolling index, so older sessions fall back to their first user prompt).
 
 interface CodexSessionEntry {
   sessionId: string;
@@ -39,66 +44,52 @@ function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 3)}...`;
 }
 
-/** Read the first line of a file without loading it entirely. */
-function readFirstLine(filePath: string, maxBytes = 1048576): string {
-  let fd: number | null = null;
+async function* transcriptLines(file: string) {
+  const input = openTranscript(file);
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
   try {
-    fd = fs.openSync(filePath, "r");
-    const buffer = Buffer.alloc(maxBytes);
-    let read = 0;
-    while (read < maxBytes) {
-      const bytes = fs.readSync(fd, buffer, read, maxBytes - read, read);
-      if (bytes <= 0) break;
-      read += bytes;
-    }
-    const text = buffer.toString("utf-8", 0, read);
-    const newline = text.indexOf("\n");
-    return newline === -1 ? text : text.slice(0, newline);
+    yield* lines;
   } finally {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // ignore close errors
-      }
-    }
+    lines.close();
+    input.destroy();
   }
 }
 
-interface RolloutMetaPayload {
+interface RolloutMetaPayload extends CodexParentMetadata {
   session_id?: string;
   id?: string;
   timestamp?: string;
   cwd?: string;
-  parent_thread_id?: string;
 }
 
 /** Parse the session_meta first line. Returns null for unsupported files. */
-function parseRolloutMeta(filePath: string): CodexSessionEntry | null {
+async function parseRolloutMeta(filePath: string): Promise<CodexSessionEntry | null> {
   try {
-    const parsed = JSON.parse(readFirstLine(filePath)) as {
-      type?: string;
-      payload?: RolloutMetaPayload;
-    };
-    if (parsed.type !== "session_meta" || typeof parsed.payload !== "object") return null;
-    const payload = parsed.payload ?? {};
-    // `id` is the rollout's own thread id. Subagent rollouts reuse the
-    // parent's id for `session_id`, so `id` is the reliable identity.
-    const sessionId =
-      typeof payload.id === "string" && payload.id
-        ? payload.id
-        : typeof payload.session_id === "string"
-          ? payload.session_id
-          : undefined;
-    if (!sessionId) return null;
-    return {
-      sessionId,
-      filePath,
-      fileMtimeMs: fs.statSync(filePath).mtimeMs,
-      cwd: typeof payload.cwd === "string" ? payload.cwd : "",
-      parentThreadId:
-        typeof payload.parent_thread_id === "string" ? payload.parent_thread_id : undefined,
-    };
+    for await (const line of transcriptLines(filePath)) {
+      const parsed = JSON.parse(line) as {
+        type?: string;
+        payload?: RolloutMetaPayload;
+      };
+      if (parsed.type !== "session_meta" || typeof parsed.payload !== "object") return null;
+      const payload = parsed.payload ?? {};
+      // `id` is the rollout's own thread id. Subagent rollouts reuse the
+      // parent's id for `session_id`, so `id` is the reliable identity.
+      const sessionId =
+        typeof payload.id === "string" && payload.id
+          ? payload.id
+          : typeof payload.session_id === "string"
+            ? payload.session_id
+            : undefined;
+      if (!sessionId) return null;
+      return {
+        sessionId,
+        filePath,
+        fileMtimeMs: fs.statSync(filePath).mtimeMs,
+        cwd: typeof payload.cwd === "string" ? payload.cwd : "",
+        parentThreadId: codexParentId(payload),
+      };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -119,7 +110,7 @@ function listJsonlFiles(root: string): string[] {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         visit(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
+      } else if (entry.isFile() && isRolloutFile(entry.name)) {
         files.push(fullPath);
       }
     }
@@ -161,45 +152,35 @@ export function isInjectedPrompt(text: string): boolean {
   return text.trimStart().startsWith("<");
 }
 
-function extractFirstPrompt(filePath: string, maxBytes = 524288): string {
+async function extractFirstPrompt(filePath: string, maxBytes = 524288): Promise<string> {
+  let bytes = 0;
   try {
-    const fd = fs.openSync(filePath, "r");
-    try {
-      const buffer = Buffer.alloc(maxBytes);
-      let read = 0;
-      while (read < maxBytes) {
-        const bytes = fs.readSync(fd, buffer, read, maxBytes - read, read);
-        if (bytes <= 0) break;
-        read += bytes;
-      }
-      const text = buffer.toString("utf-8", 0, read);
-      for (const line of text.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        try {
-          const record = JSON.parse(trimmed) as {
-            type?: string;
-            payload?: { type?: string; role?: string; content?: unknown };
-          };
-          if (record.type !== "response_item" || record.payload?.type !== "message") continue;
-          if (record.payload.role !== "user") continue;
-          const content = record.payload.content;
-          if (!Array.isArray(content)) continue;
-          const prompt = content
-            .map((part) =>
-              typeof part === "object" && part !== null && (part as { text?: unknown }).text
-                ? String((part as { text: unknown }).text)
-                : "",
-            )
-            .join("\n")
-            .trim();
-          if (prompt && !isInjectedPrompt(prompt)) {
-            return prompt.replace(/\s+/g, " ").trim();
-          }
-        } catch {}
-      }
-    } finally {
-      fs.closeSync(fd);
+    for await (const line of transcriptLines(filePath)) {
+      bytes += Buffer.byteLength(line) + 1;
+      if (bytes > maxBytes) break;
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const record = JSON.parse(trimmed) as {
+          type?: string;
+          payload?: { type?: string; role?: string; content?: unknown };
+        };
+        if (record.type !== "response_item" || record.payload?.type !== "message") continue;
+        if (record.payload.role !== "user") continue;
+        const content = record.payload.content;
+        if (!Array.isArray(content)) continue;
+        const prompt = content
+          .map((part) =>
+            typeof part === "object" && part !== null && (part as { text?: unknown }).text
+              ? String((part as { text: unknown }).text)
+              : "",
+          )
+          .join("\n")
+          .trim();
+        if (prompt && !isInjectedPrompt(prompt)) {
+          return prompt.replace(/\s+/g, " ").trim();
+        }
+      } catch {}
     }
   } catch {
     // Fall through to the empty prompt.
@@ -210,23 +191,34 @@ function extractFirstPrompt(filePath: string, maxBytes = 524288): string {
 interface ScanResult {
   entries: CodexSessionEntry[];
   titles: Map<string, CodexIndexEntry>;
+  threads: Map<string, ThreadMetadata>;
 }
 
 // Scanning reads the first line of every rollout, so cache the last result
 // per process. The CLI is short-lived; the picker, --session lookups, child
 // lookups and exports all need the entries and would otherwise rescan.
-let scanCache: { sessionsPath: string; archivedPath: string; result: ScanResult } | null = null;
+let scanCache: {
+  sessionsPath: string;
+  archivedPath: string;
+  statePath: string;
+  result: ScanResult;
+} | null = null;
 
-function scanSessions(options: SourceOptions): ScanResult {
+async function scanSessions(options: SourceOptions): Promise<ScanResult> {
   const sessionsPath = getSessionsPath(options);
   const archivedPath = getArchivedPath(options);
-  if (scanCache?.sessionsPath === sessionsPath && scanCache?.archivedPath === archivedPath) {
+  const statePath = codexStatePath(options.config.codex);
+  if (
+    scanCache?.sessionsPath === sessionsPath &&
+    scanCache.archivedPath === archivedPath &&
+    scanCache.statePath === statePath
+  ) {
     return scanCache.result;
   }
 
   const byId = new Map<string, CodexSessionEntry>();
   for (const filePath of [...listJsonlFiles(sessionsPath), ...listJsonlFiles(archivedPath)]) {
-    const entry = parseRolloutMeta(filePath);
+    const entry = await parseRolloutMeta(filePath);
     if (!entry) continue;
     const existing = byId.get(entry.sessionId);
     // The same session can exist in sessions/ and archived_sessions/; keep
@@ -240,17 +232,24 @@ function scanSessions(options: SourceOptions): ScanResult {
   // parent of both default paths.
   const titles = readSessionIndex(path.join(path.dirname(sessionsPath), "session_index.jsonl"));
 
-  const result: ScanResult = { entries: [...byId.values()], titles };
-  scanCache = { sessionsPath, archivedPath, result };
+  const threads = await readThreadMetadata(statePath).catch(
+    () => new Map<string, ThreadMetadata>(),
+  );
+  const result: ScanResult = { entries: [...byId.values()], titles, threads };
+  scanCache = { sessionsPath, archivedPath, statePath, result };
   return result;
 }
 
-function entryToRow(entry: CodexSessionEntry, titles: Map<string, CodexIndexEntry>): SessionRow {
+async function entryToRow(
+  entry: CodexSessionEntry,
+  { titles, threads }: ScanResult,
+): Promise<SessionRow> {
   const indexEntry = titles.get(entry.sessionId);
-  let title = indexEntry?.thread_name?.trim() ?? "";
+  const thread = threads.get(entry.sessionId);
+  let title = thread?.name ?? indexEntry?.thread_name?.trim() ?? "";
   if (!title) {
     if (entry.firstPrompt === undefined) {
-      entry.firstPrompt = extractFirstPrompt(entry.filePath);
+      entry.firstPrompt = await extractFirstPrompt(entry.filePath);
     }
     title = truncate(entry.firstPrompt, 120);
   }
@@ -259,7 +258,7 @@ function entryToRow(entry: CodexSessionEntry, titles: Map<string, CodexIndexEntr
     id: entry.sessionId,
     title: title || "Codex session",
     directory: entry.cwd,
-    time_updated: Number.isNaN(updatedAt) ? entry.fileMtimeMs : updatedAt,
+    time_updated: thread?.updated_at ?? (Number.isNaN(updatedAt) ? entry.fileMtimeMs : updatedAt),
   };
 }
 
@@ -275,24 +274,31 @@ function findEntry(entries: CodexSessionEntry[], idOrSuffix: string): CodexSessi
   throw new Error(`Codex session not found: ${idOrSuffix}`);
 }
 
-export function listSessions(options: SourceOptions): SessionRow[] {
-  const limit = getLimit(options);
-  const { entries, titles } = scanSessions(options);
-  const rows = entries.map((entry) => entryToRow(entry, titles));
-  return selectRecentSessions(rows, limit, options.directory);
+export async function listSessions(options: SourceOptions): Promise<SessionRow[]> {
+  const scan = await scanSessions(options);
+  const rows = [];
+  for (const entry of scan.entries) rows.push(await entryToRow(entry, scan));
+  return selectRecentSessions(rows, getLimit(options), options.directory);
 }
 
-export function findSessionById(idOrSuffix: string, options: SourceOptions): SessionRow {
-  const { entries, titles } = scanSessions(options);
-  return entryToRow(findEntry(entries, idOrSuffix), titles);
+export async function findSessionById(
+  idOrSuffix: string,
+  options: SourceOptions,
+): Promise<SessionRow> {
+  const scan = await scanSessions(options);
+  return entryToRow(findEntry(scan.entries, idOrSuffix), scan);
 }
 
-export function findChildSessions(parentId: string, options: SourceOptions): SessionRow[] {
-  const { entries, titles } = scanSessions(options);
-  return entries
-    .filter((entry) => entry.parentThreadId === parentId)
-    .map((entry) => entryToRow(entry, titles))
-    .sort((a, b) => a.time_updated - b.time_updated);
+export async function findChildSessions(
+  parentId: string,
+  options: SourceOptions,
+): Promise<SessionRow[]> {
+  const scan = await scanSessions(options);
+  const children = [];
+  for (const entry of scan.entries) {
+    if (entry.parentThreadId === parentId) children.push(await entryToRow(entry, scan));
+  }
+  return children.sort((a, b) => a.time_updated - b.time_updated);
 }
 
 export async function exportSessionToFile(
@@ -300,7 +306,7 @@ export async function exportSessionToFile(
   outputPath: string,
   options: SourceOptions,
 ): Promise<string> {
-  const { entries, titles } = scanSessions(options);
+  const { entries, titles, threads } = await scanSessions(options);
   const entry = findEntry(entries, id);
 
   const dir = path.dirname(outputPath);
@@ -309,8 +315,8 @@ export async function exportSessionToFile(
   }
 
   const indexEntry = titles.get(entry.sessionId);
-  const title = indexEntry?.thread_name?.trim() || "";
-  if (!title) {
+  const title = threads.get(entry.sessionId)?.name ?? indexEntry?.thread_name?.trim();
+  if (!title && !entry.filePath.endsWith(".zst")) {
     // Nothing to enrich; copy the rollout verbatim.
     fs.copyFileSync(entry.filePath, outputPath);
     return outputPath;
@@ -318,7 +324,11 @@ export async function exportSessionToFile(
 
   // Inject the indexed title into the session_meta payload so the extractor
   // sees the real thread name instead of falling back to a first prompt.
-  const text = fs.readFileSync(entry.filePath, "utf-8");
+  const text = await readText(openTranscript(entry.filePath));
+  if (!title) {
+    fs.writeFileSync(outputPath, text);
+    return outputPath;
+  }
   const newline = text.indexOf("\n");
   const firstLine = newline === -1 ? text : text.slice(0, newline);
   const rest = newline === -1 ? "" : text.slice(newline + 1);

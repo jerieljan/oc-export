@@ -122,7 +122,7 @@ export interface ResolvedConfig {
   picker: PickerConfig;
   claude: ClaudeConfig;
   pi: PiConfig;
-  codex: CodexConfig;
+  codex: CodexConfig & { sqliteHome?: string };
   summarize?: ResolvedSummarizeConfig;
   navigation?: ResolvedNavigationConfig;
 }
@@ -142,11 +142,27 @@ export const DEFAULT_PI_CONFIG: PiConfig = {
   limit: DEFAULT_PICKER_CONFIG.limit,
 };
 
-export const DEFAULT_CODEX_CONFIG: CodexConfig = {
-  sessionsPath: path.join(os.homedir(), ".codex/sessions"),
-  archivedPath: path.join(os.homedir(), ".codex/archived_sessions"),
-  limit: DEFAULT_PICKER_CONFIG.limit,
-};
+function resolveCodexConfig(
+  config?: Partial<CodexConfig>,
+  pickerLimit = DEFAULT_PICKER_CONFIG.limit,
+): ResolvedConfig["codex"] {
+  const home = expandHome(process.env.CODEX_HOME || "~/.codex");
+  return {
+    sessionsPath: config?.sessionsPath
+      ? expandHome(config.sessionsPath)
+      : path.join(home, "sessions"),
+    archivedPath: config?.archivedPath
+      ? expandHome(config.archivedPath)
+      : path.join(home, "archived_sessions"),
+    sqliteHome:
+      !config?.sessionsPath && process.env.CODEX_SQLITE_HOME
+        ? expandHome(process.env.CODEX_SQLITE_HOME)
+        : undefined,
+    limit: config?.limit ?? pickerLimit,
+  };
+}
+
+export const DEFAULT_CODEX_CONFIG = resolveCodexConfig();
 
 export const DEFAULT_CONFIG: ResolvedConfig = {
   raw: false,
@@ -282,15 +298,7 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
         : DEFAULT_PI_CONFIG.sessionsPath,
       limit: config.pi?.limit ?? pickerLimit,
     },
-    codex: {
-      sessionsPath: config.codex?.sessionsPath
-        ? expandHome(config.codex.sessionsPath)
-        : DEFAULT_CODEX_CONFIG.sessionsPath,
-      archivedPath: config.codex?.archivedPath
-        ? expandHome(config.codex.archivedPath)
-        : DEFAULT_CODEX_CONFIG.archivedPath,
-      limit: config.codex?.limit ?? pickerLimit,
-    },
+    codex: resolveCodexConfig(config.codex, pickerLimit),
     summarize: config.summarize ? resolveSummarizeConfig(config.summarize) : undefined,
     navigation: resolveNavigationConfig(config.navigation),
   };
@@ -305,7 +313,7 @@ function freshDefaultConfig(): ResolvedConfig {
     picker: { ...DEFAULT_CONFIG.picker },
     claude: { ...DEFAULT_CONFIG.claude },
     pi: { ...DEFAULT_CONFIG.pi },
-    codex: { ...DEFAULT_CONFIG.codex },
+    codex: resolveCodexConfig(),
   };
 }
 

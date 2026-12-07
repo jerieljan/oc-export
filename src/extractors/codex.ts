@@ -1,4 +1,5 @@
 import { formatTimestamp, parseTimestamp } from "../format.js";
+import { type CodexParentMetadata, codexParentId } from "../rollout.js";
 import { joinContent } from "../text.js";
 import type { SessionMeta, SessionStats, Turn } from "../types.js";
 import type { Extractor } from "./types.js";
@@ -74,12 +75,11 @@ interface TokenUsagePayload {
   };
 }
 
-interface SessionMetaPayload {
+interface SessionMetaPayload extends CodexParentMetadata {
   session_id?: string;
   id?: string;
   timestamp?: string;
   cwd?: string;
-  parent_thread_id?: string;
   thread_name?: string;
   originator?: string;
 }
@@ -395,9 +395,8 @@ function extractCodexSession(data: unknown): { meta: SessionMeta; turns: Turn[] 
     updated: formatTimestamp(updatedMs),
     stats,
   };
-  if (metaPayload?.parent_thread_id) {
-    meta.parentSessionId = metaPayload.parent_thread_id;
-  }
+  const parentId = codexParentId(metaPayload);
+  if (parentId) meta.parentSessionId = parentId;
 
   return { meta, turns };
 }

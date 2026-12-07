@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { text as readText } from "node:stream/consumers";
 import { type NavigationConfig, resolveNavigationConfig } from "./config.js";
 import { extractSession } from "./extractors/index.js";
 import {
@@ -21,6 +22,7 @@ import {
   renderUserTurn,
 } from "./render/components.js";
 import { styles } from "./render/styles.js";
+import { openTranscript } from "./rollout.js";
 import { sanitizePathForDisplay, sanitizeText } from "./sanitize.js";
 import { type SummarizeOptions, summarizeSession, summarizeTurns } from "./summarize.js";
 import type { SessionMeta, SubagentLink, Turn } from "./types.js";
@@ -206,13 +208,13 @@ ${scripts(activeNav)}
 }
 
 function resolveOutputPath(inputPath: string): string {
-  const ext = path.extname(inputPath);
+  const ext = inputPath.endsWith(".jsonl.zst") ? ".jsonl.zst" : path.extname(inputPath);
   const outputName = `${path.basename(inputPath, ext)}.html`;
   return path.join(path.dirname(inputPath), outputName);
 }
 
-function parseInputFile(resolved: string): unknown {
-  const text = fs.readFileSync(resolved, "utf-8");
+async function parseInputFile(resolved: string): Promise<unknown> {
+  const text = await readText(openTranscript(resolved));
   const trimmedText = text.trim();
   if (!trimmedText) {
     throw new Error(`Input file is empty: ${resolved}`);
@@ -272,7 +274,7 @@ export async function renderFile(inputPath: string, options: RenderOptions = {})
     throw new Error(`File not found: ${display}`);
   }
 
-  const parsed = parseInputFile(resolved);
+  const parsed = await parseInputFile(resolved);
   const { meta, turns } = extractSession(parsed);
 
   // Sources that discover child sessions outside the exported data inject
