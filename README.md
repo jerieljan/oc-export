@@ -15,7 +15,7 @@ You can see an example of how the generated HTML looks like here, with summariza
 
 ## Why?
 
-`opencode` already supports export, either via `/export` or `opencode export`. 
+`opencode` already supports export, either via `/export` or `opencode session export`.
 
 oc-export makes use of this, and does the following:
 
@@ -47,6 +47,7 @@ These options are configured either via flags or the config.jsonc file. See the 
 - OpenCode V2 must be installed as `opencode` and on PATH for the default `--session` and interactive picker modes. The source name remains `opencode2`.
 - The legacy `opencode` source requires the V1 CLI and database.
 - When using the Claude Code extractor, this project reads `~/.claude/projects` directly.
+- When using the Pi extractor, this project reads `~/.pi/agent/sessions` directly.
 - When using the Codex extractor, this project reads `~/.codex` directly; no extra CLI is needed.
 - When using summarization, the `llm` CLI must be installed.
 
@@ -67,20 +68,22 @@ npx oc-export --help
 
 #### From source (for development)
 
-- Clone this repository
-- `bun install` to set up dependencies.
-- Use `bun run oc-export` to run locally. Use `bun link` so you can invoke oc-export anywhere.
+- Clone this repository.
+- Run `bun install` to set up dependencies.
+- Run `bun run dev` to run locally. To invoke `oc-export` anywhere, run `bun run build` and then `bun link`.
 
 Development commands:
 
 ```bash
-bun run typecheck        # TypeScript check across source and build config
-bun run lint             # Biome lint + format check
-bun run lint:fix         # Biome lint + format with auto-fixes applied
-bun run test:config-schema
+bun run typecheck          # TypeScript check across source and build config
+bun run lint               # Biome lint + format check
+bun run lint:fix           # Biome lint + format with auto-fixes applied
+bun run test               # Unit tests and config schema validation
+bun run test:config-schema # Config schema validation only
+bun run build              # Compile TypeScript to dist/
 ```
 
-CI runs these checks on every push to `master` and pull request.
+CI runs `typecheck`, `lint`, `test`, and `build` on every push to `master` and pull request.
 
 While running oc-export:
 
@@ -125,38 +128,111 @@ This project started as a personal tool, so most of the application code is AI-g
 
 ## Usage
 
-If you have the project installed globally, here are the commands that you can execute:
+If you have `oc-export` installed globally, you can run the commands below directly. Replace `oc-export` with `npx oc-export` if you prefer not to install it globally. Run `oc-export --help` for export and render options, or `oc-export ls --help` for listing options.
 
-Once published, replace `oc-export` with `npx oc-export` in these examples if you
-prefer not to install it globally. Run `npx oc-export --help` for export and render
-options, or `npx oc-export ls --help` for listing options.
+### Export and render
 
-### Fish completion
+Run the interactive picker to choose a recent session:
 
-Install the command and its bundled completions (after publication):
-
-```fish
-npm install -g oc-export
-mkdir -p ~/.config/fish/completions
-cp (npm root -g)/oc-export/completions/oc-export.fish ~/.config/fish/completions/
-source ~/.config/fish/completions/oc-export.fish
+```bash
+oc-export
 ```
 
-For development, copy `completions/oc-export.fish` from this repository instead.
-The built `oc-export` command must be on `PATH` for dynamic session suggestions.
+Use Claude Code sessions instead of OpenCode:
 
-Type `oc-export --extractor codex --session `, then press Tab. Fish suggests full
-session IDs with their titles and working directories. `--session=` also works.
-Pressing Tab immediately after `--session` completes the option itself; add a
-space to complete its value.
+```bash
+oc-export --extractor claude
+# Produces: session-<last8>.jsonl, session-<last8>.html
 
-Suggestions use `ls` and respect `--extractor` and `--config` before the cursor,
-including `--flag=value` syntax. Without an explicit extractor, they use the
-configured source. They show the same recent sessions and limits as `ls`, across
-all working directories. Missing sources and empty lists produce no suggestions.
-Completion does not export sessions or install packages. Use the installed
-`oc-export` command for this completion setup; `npx` completion depends on your
-shell's separate `npx` support.
+oc-export --extractor claude --output report
+# Produces: report.jsonl, report.html
+```
+
+Use OpenCode V2 sessions (the default source, named `opencode2`):
+
+```bash
+oc-export --extractor opencode2
+# Produces: session-<last8>.jsonl, session-<last8>.html
+
+oc-export --extractor opencode2 --output report
+# Produces: report.jsonl, report.html
+```
+
+Use OpenAI Codex sessions:
+
+```bash
+oc-export --extractor codex
+# Produces: session-<last8>.jsonl, session-<last8>.html
+
+oc-export --extractor codex --output report
+# Produces: report.jsonl, report.html
+```
+
+Pick a session and write both files with custom names:
+
+```bash
+oc-export --output report
+# Produces: report.jsonl, report.html
+```
+
+Render an existing export file (`.json`, `.jsonl`, or compressed Codex `.jsonl.zst`), or render multiple files at once:
+
+```bash
+oc-export session.json
+oc-export rollout.jsonl.zst
+oc-export session-a.json session-b.jsonl
+```
+
+Render a single file with a custom output filename:
+
+```bash
+oc-export session.json --output report
+# Produces: report.html
+```
+
+Export a session by full ID or last 8 characters:
+
+```bash
+oc-export --session abc123
+oc-export --session abc123 --output report
+# Produces: report.jsonl, report.html
+
+# With the Claude Code source:
+oc-export --extractor claude --session abc123
+oc-export --extractor claude --session abc123 --output report
+# Produces: report.jsonl, report.html
+
+# With the OpenCode V2 source:
+oc-export --extractor opencode2 --session abc123
+oc-export --extractor opencode2 --session abc123 --output report
+# Produces: report.jsonl, report.html
+
+# With the OpenAI Codex source:
+oc-export --extractor codex --session abc123
+oc-export --extractor codex --session abc123 --output report
+# Produces: report.jsonl, report.html
+```
+
+Skip sanitization with `--raw`:
+
+```bash
+oc-export session.json --raw
+oc-export --session abc123 --raw
+```
+
+Summarize thinking and tool-call blocks with `--summarize`:
+
+```bash
+oc-export session.json --summarize
+oc-export --session abc123 --summarize
+```
+
+Run during development:
+
+```bash
+bun run dev
+bun run dev --session abc123
+```
 
 ### List sessions
 
@@ -198,6 +274,8 @@ For complete retrieval, use `--all`. To set a caller-controlled cap, use
 `--limit N`, where N is a positive integer. These flags work with text, `--json`,
 and `--json-extended`, override picker/source limits, and cannot be combined. Without
 either flag, the existing configured limit still applies.
+
+#### Extended JSON inventory
 
 For programmatic inventories, use extended JSON output:
 
@@ -386,105 +464,32 @@ the command on PATH. Rank by `last_observed_activity_at` for observed activity;
 retain estimated `last_activity_at` and `activity_basis` for display or an explicit
 fallback policy. Continue to accept valid partial JSON on exit status 1.
 
-Run the interactive picker to choose a recent session:
+### Fish completion
 
-```bash
-oc-export
+Install the command and its bundled completions:
+
+```fish
+npm install -g oc-export
+mkdir -p ~/.config/fish/completions
+cp (npm root -g)/oc-export/completions/oc-export.fish ~/.config/fish/completions/
+source ~/.config/fish/completions/oc-export.fish
 ```
 
-Use Claude Code sessions instead of OpenCode:
+For development, copy `completions/oc-export.fish` from this repository instead.
+The built `oc-export` command must be on `PATH` for dynamic session suggestions.
 
-```bash
-oc-export --extractor claude
-# Produces: session-id.jsonl, session-id.html
+Type `oc-export --extractor codex --session `, then press Tab. Fish suggests full
+session IDs with their titles and working directories. `--session=` also works.
+Pressing Tab immediately after `--session` completes the option itself; add a
+space to complete its value.
 
-oc-export --extractor claude --output report
-# Produces: report.jsonl, report.html
-```
-
-Use OpenCode V2 sessions (the default source, named `opencode2`):
-
-```bash
-oc-export --extractor opencode2
-# Produces: session-id.jsonl, session-id.html
-
-oc-export --extractor opencode2 --output report
-# Produces: report.jsonl, report.html
-```
-
-Use OpenAI Codex sessions:
-
-```bash
-oc-export --extractor codex
-# Produces: session-id.jsonl, session-id.html
-
-oc-export --extractor codex --output report
-# Produces: report.jsonl, report.html
-```
-
-Pick a session and write both files with custom names:
-
-```bash
-oc-export --output report
-# Produces: report.jsonl, report.html
-```
-
-Render an existing JSON export:
-
-```bash
-oc-export session.json
-```
-
-Render with a custom output filename:
-
-```bash
-oc-export session.json --output report
-# Produces: report.html
-```
-
-Export a session by full ID or last 8 characters:
-
-```bash
-oc-export --session abc123
-oc-export --session abc123 --output report
-# Produces: report.jsonl, report.html
-
-# With the Claude Code source:
-oc-export --extractor claude --session abc123
-oc-export --extractor claude --session abc123 --output report
-# Produces: report.jsonl, report.html
-
-# With the OpenCode V2 source:
-oc-export --extractor opencode2 --session abc123
-oc-export --extractor opencode2 --session abc123 --output report
-# Produces: report.jsonl, report.html
-
-# With the OpenAI Codex source:
-oc-export --extractor codex --session abc123
-oc-export --extractor codex --session abc123 --output report
-# Produces: report.jsonl, report.html
-```
-
-Skip sanitization with `--raw`:
-
-```bash
-oc-export session.json --raw
-oc-export --session abc123 --raw
-```
-
-Summarize thinking and tool-call blocks with `--summarize`:
-
-```bash
-oc-export session.json --summarize
-oc-export --session abc123 --summarize
-```
-
-Run during development:
-
-```bash
-bun run dev
-bun run dev --session abc123
-```
+Suggestions use `ls` and respect `--extractor` and `--config` before the cursor,
+including `--flag=value` syntax. Without an explicit extractor, they use the
+configured source. They show the same recent sessions and limits as `ls`, across
+all working directories. Missing sources and empty lists produce no suggestions.
+Completion does not export sessions or install packages. Use the installed
+`oc-export` command for this completion setup; `npx` completion depends on your
+shell's separate `npx` support.
 
 ## Configuration
 
@@ -492,7 +497,7 @@ bun run dev --session abc123
 
 The file is JSONC, so comments are allowed. Missing files are ignored. Malformed files are fatal errors with a clear message.
 
-A JSON Schema for the config file is available at `schemas/config-schema.json`. You can add `"$schema": "./schemas/config-schema.json"` to your config for editor autocomplete and validation.
+A JSON Schema for the config file is included at [schemas/config-schema.json](schemas/config-schema.json). Add `"$schema": "https://raw.githubusercontent.com/jerieljan/oc-export/master/schemas/config-schema.json"` to `~/.config/oc-export/config.jsonc` for editor autocomplete and validation (or `"./schemas/config-schema.json"` when editing inside this repository).
 
 CLI flags always override config values. Config values override built-in defaults.
 
@@ -542,8 +547,8 @@ oc-export --config ~/.oc-export.jsonc session.json
 | `claude.limit` | number | `picker.limit` | Number of recent Claude sessions shown in the interactive picker and `ls` |
 | `pi.sessionsPath` | string | `~/.pi/agent/sessions` | Path to the Pi sessions directory |
 | `pi.limit` | number | `picker.limit` | Number of recent Pi sessions shown in the interactive picker and `ls` |
-| `codex.sessionsPath` | string | `~/.codex/sessions` | Path to the Codex sessions directory (rollout files) |
-| `codex.archivedPath` | string | `~/.codex/archived_sessions` | Path to the Codex archived sessions directory |
+| `codex.sessionsPath` | string | `$CODEX_HOME/sessions` | Path to the Codex sessions directory (rollout files). Defaults to `~/.codex/sessions` when `CODEX_HOME` is unset. |
+| `codex.archivedPath` | string | `$CODEX_HOME/archived_sessions` | Path to the Codex archived sessions directory. Defaults to `~/.codex/archived_sessions` when `CODEX_HOME` is unset. |
 | `codex.limit` | number | `picker.limit` | Number of recent Codex sessions shown in the interactive picker and `ls` |
 | `summarize.enabled` | boolean | `false` | Master switch for the summarize feature |
 | `summarize.model` | string | — | Model ID passed to `llm -m`; required when summarizing |
@@ -596,9 +601,10 @@ By default the session summary panel starts collapsed. Set `summarize.sessionSum
 
 ## Sanitization
 
-Sanitization is enabled by default. It redacts common PII (names, emails, phones, credit cards, SSNs) using `@redactpii/node` and replaces absolute file paths with relative paths or `~` references.
+Sanitization is enabled by default for rendered HTML (and interactive picker display); exported `.jsonl` files retain the original session data. It redacts common PII (names, emails, phones, credit cards, SSNs) using `@redactpii/node` and replaces absolute file paths with relative paths, `~` references, or `[ABSOLUTE_PATH]` for paths outside the current directory and home directory.
 
 Use `--raw` to disable it, or `--no-raw` to re-enable it when `raw: true` is set in the config.
 
 - Name detection is regex/greeting-based, so not every name will be caught.
 - Paths with spaces or inside URLs are handled conservatively; local `file://` paths are still sanitized.
+- Inline code spans preserve slash commands and API routes (such as `/model` or `/api/v1/users`) while still sanitizing local paths under the current directory or home directory.
