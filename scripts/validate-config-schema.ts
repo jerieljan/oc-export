@@ -71,6 +71,7 @@ const kitchenSink = {
   picker: { databasePath: "~/sessions/db.sqlite", limit: 5 },
   claude: { projectsPath: "~/claude", limit: 7 },
   pi: { sessionsPath: "~/pi", limit: 9 },
+  codex: { sessionsPath: "~/codex/sessions", archivedPath: "~/codex/archived", limit: 11 },
   summarize: {
     enabled: true,
     model: "gpt-4o-mini",
@@ -111,6 +112,9 @@ try {
     ["claude.limit", resolved.claude.limit, 7],
     ["pi.sessionsPath", resolved.pi.sessionsPath, path.join(os.homedir(), "pi")],
     ["pi.limit", resolved.pi.limit, 9],
+    ["codex.sessionsPath", resolved.codex.sessionsPath, path.join(os.homedir(), "codex/sessions")],
+    ["codex.archivedPath", resolved.codex.archivedPath, path.join(os.homedir(), "codex/archived")],
+    ["codex.limit", resolved.codex.limit, 11],
     ["summarize.model", resolved.summarize?.model, "gpt-4o-mini"],
     ["summarize.sessionSummary.collapsed", resolved.summarize?.sessionSummary?.collapsed, false],
     ["navigation.minTurns", resolved.navigation?.minTurns, 3],

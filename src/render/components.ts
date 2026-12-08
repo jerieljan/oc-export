@@ -286,6 +286,15 @@ function renderContentWithReferences(
   return html;
 }
 
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function renderTurnReferences(refs: Reference[], turnIndex: number): string {
   if (refs.length === 0) return "";
   const { byUrl } = dedupeReferences(refs);
@@ -295,9 +304,13 @@ function renderTurnReferences(refs: Reference[], turnIndex: number): string {
     .map((ref) => {
       const domain = ref.domain ? ` <span class="ref-domain">${escapeHtml(ref.domain)}</span>` : "";
       const snippet = ref.snippet ? `<p class="ref-snippet">${escapeHtml(ref.snippet)}</p>` : "";
+      const label = `${ref.index}. ${escapeHtml(ref.title)}`;
+      const linkHtml = isSafeHttpUrl(ref.url)
+        ? `<a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">${label}</a>`
+        : `<span>${label}</span>`;
       return `
       <li id="turn-${turnIndex}-ref-${ref.index}">
-        <a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">${ref.index}. ${escapeHtml(ref.title)}</a>${domain}
+        ${linkHtml}${domain}
         ${snippet}
       </li>`;
     })

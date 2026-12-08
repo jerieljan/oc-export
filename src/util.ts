@@ -161,6 +161,8 @@ export function spawnWithStdin(command: string[], stdin: Buffer): Promise<SpawnR
     let stdout = "";
     let stderr = "";
 
+    // Ignore EPIPE when the child exits before consuming stdin.
+    proc.stdin.on("error", () => {});
     proc.stdin.write(stdin);
     proc.stdin.end();
 
@@ -173,7 +175,7 @@ export function spawnWithStdin(command: string[], stdin: Buffer): Promise<SpawnR
 
     proc.on("error", (err: Error) => reject(err));
     proc.on("close", (code: number | null) => {
-      resolve({ stdout, stderr, exitCode: code ?? 0 });
+      resolve({ stdout, stderr, exitCode: code ?? 1 });
     });
   });
 }

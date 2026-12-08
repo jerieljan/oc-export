@@ -2,8 +2,9 @@ import os from "node:os";
 import path from "node:path";
 import { Redactor } from "@redactpii/node";
 
-const CWD = process.cwd();
-const HOME = os.homedir();
+function getRuntimePaths(): { cwd: string; home: string } {
+  return { cwd: process.cwd(), home: os.homedir() };
+}
 
 const redactor = new Redactor({
   rules: {
@@ -25,7 +26,8 @@ function isPunctuationAfterPath(char: string): boolean {
 }
 
 export function sanitizePathForDisplay(rawPath: string): string {
-  return relativizePath(rawPath);
+  const { cwd, home } = getRuntimePaths();
+  return relativizePath(rawPath, cwd, home);
 }
 
 export function sanitizeText(text: string): string {
@@ -36,6 +38,8 @@ export function sanitizeText(text: string): string {
 }
 
 function sanitizePaths(text: string): string {
+  const { cwd, home } = getRuntimePaths();
+
   // Protect http://, https://, s3:// etc. so we do not strip their path
   // segments. We intentionally leave file:// unprotected so local file paths
   // inside it are still sanitized.
@@ -46,19 +50,20 @@ function sanitizePaths(text: string): string {
     return `\u0000URL_${urls.length - 1}\u0000`;
   });
 
-  // Protect inline code spans so slash commands such as /model are not
-  // mistaken for absolute paths.
+  // Replace known prefixes (cwd and home) before protecting inline code spans
+  // so local machine paths inside backticks (e.g. `/Users/alice/repo/src/a.ts`)
+  // are still sanitized. Cwd runs first so it wins over home when nested.
+  protectedText = replaceKnownPrefix(protectedText, cwd, true, cwd, home);
+  protectedText = replaceKnownPrefix(protectedText, home, false, cwd, home);
+
+  // Protect inline code spans so slash commands such as `/model` or API routes
+  // such as `/api/v1/users` are not mistaken for local absolute paths.
   const codeSpanRegex = /`[^`]*`/g;
   const codeSpans: string[] = [];
   protectedText = protectedText.replace(codeSpanRegex, (span) => {
     codeSpans.push(span);
     return `\u0000CODE_${codeSpans.length - 1}\u0000`;
   });
-
-  // Replace known prefixes (cwd and home) first, because they may contain
-  // spaces and we want cwd to win over home when a path is under both.
-  protectedText = replaceKnownPrefix(protectedText, CWD, true);
-  protectedText = replaceKnownPrefix(protectedText, HOME, false);
 
   // Remaining absolute paths (no spaces in segments).  The negative
   // lookbehind stops us from matching "/foo" inside "./foo", "~/foo", or
@@ -76,42 +81,48 @@ function sanitizePaths(text: string): string {
     ) => {
       const candidate = winPath ?? unixPath;
       if (!candidate || candidate.length <= 1) return match;
-      const rel = relativizePath(candidate);
+      const rel = relativizePath(candidate, cwd, home);
       if (rel === "." && isPunctuationAfterPath(string[offset + match.length] ?? "")) {
-        return path.basename(CWD);
+        return path.basename(cwd);
       }
       return rel;
     },
   );
 
-  // Restore protected URLs and code spans.
+  // Restore protected code spans and URLs.
   return protectedText
-    .replace(/\u0000URL_(\d+)\u0000/g, (_, index: string) => urls[parseInt(index, 10)]!)
-    .replace(/\u0000CODE_(\d+)\u0000/g, (_, index: string) => codeSpans[parseInt(index, 10)]!);
+    .replace(/\u0000CODE_(\d+)\u0000/g, (_, index: string) => codeSpans[parseInt(index, 10)]!)
+    .replace(/\u0000URL_(\d+)\u0000/g, (_, index: string) => urls[parseInt(index, 10)]!);
 }
 
-function replaceKnownPrefix(text: string, prefix: string, allowCwd: boolean): string {
-  if (!prefix) return text;
+function replaceKnownPrefix(
+  text: string,
+  prefix: string,
+  allowCwd: boolean,
+  cwd: string,
+  home: string,
+): string {
+  if (!prefix || prefix === path.sep) return text;
   const escaped = escapeRegex(prefix);
   const re = new RegExp(`${escaped}((?:[/\\\\][^\\n]*?)?)(?=[\\s"<>(){}\\[\\],;:!?.'\`]|$)`, "g");
   return text.replace(re, (match, pathPart: string, offset: number) => {
     const tail = text.slice(offset + match.length);
     const fullPath = prefix + pathPart;
     const normalized = path.normalize(fullPath.replace(/\\/g, "/"));
-    if (!allowCwd && isUnderCwd(normalized)) return match;
-    const rel = relativizePath(normalized);
+    if (!allowCwd && isUnderCwd(normalized, cwd)) return match;
+    const rel = relativizePath(normalized, cwd, home);
     if (rel === "." && tail.length > 0 && isPunctuationAfterPath(tail[0]!)) {
-      return path.basename(CWD);
+      return path.basename(cwd);
     }
     return rel;
   });
 }
 
-function isUnderCwd(normalized: string): boolean {
-  return normalized === CWD || normalized.startsWith(CWD + path.sep);
+function isUnderCwd(normalized: string, cwd: string): boolean {
+  return normalized === cwd || normalized.startsWith(cwd + path.sep);
 }
 
-function relativizePath(rawPath: string): string {
+function relativizePath(rawPath: string, cwd: string, home: string): string {
   try {
     const isWinAbs = /^[A-Za-z]:[\\/]/.test(rawPath);
     const normalized = path.normalize(rawPath.replace(/\\/g, "/"));
@@ -121,13 +132,13 @@ function relativizePath(rawPath: string): string {
       return "[ABSOLUTE_PATH]";
     }
 
-    const relToCwd = path.relative(CWD, normalized);
+    const relToCwd = path.relative(cwd, normalized);
     if (!relToCwd.startsWith("..")) {
       const rel = relToCwd.replace(/\\/g, "/");
       if (rel === "") return ".";
       return rel.startsWith(".") ? rel : `./${rel}`;
     }
-    const relToHome = path.relative(HOME, normalized);
+    const relToHome = path.relative(home, normalized);
     if (!relToHome.startsWith("..")) {
       return `~/${relToHome.replace(/\\/g, "/")}`;
     }
@@ -138,9 +149,9 @@ function relativizePath(rawPath: string): string {
     const punctMatch = punctuation.exec(rawPath);
     if (punctMatch) {
       const trimmed = rawPath.slice(0, punctMatch.index);
-      const trimmedRel = relativizePath(trimmed);
+      const trimmedRel = relativizePath(trimmed, cwd, home);
       if (trimmedRel !== "[ABSOLUTE_PATH]") {
-        return trimmedRel === "." ? path.basename(CWD) + punctMatch[0] : trimmedRel + punctMatch[0];
+        return trimmedRel === "." ? path.basename(cwd) + punctMatch[0] : trimmedRel + punctMatch[0];
       }
     }
 

@@ -9,7 +9,7 @@ import {
   openTranscript,
 } from "../rollout.js";
 import { codexStatePath, readThreadMetadata, type ThreadMetadata } from "./codex-state.js";
-import { selectRecentSessions } from "./session-list.js";
+import { normalizeDirectory } from "./session-list.js";
 import type { SessionRow, Source, SourceOptions } from "./types.js";
 
 interface CodexSessionEntry {
@@ -240,12 +240,16 @@ async function scanSessions(options: SourceOptions): Promise<ScanResult> {
   return result;
 }
 
-async function entryToRow(
-  entry: CodexSessionEntry,
-  { titles, threads }: ScanResult,
-): Promise<SessionRow> {
+function resolveUpdatedAt(entry: CodexSessionEntry, { titles, threads }: ScanResult): number {
   const indexEntry = titles.get(entry.sessionId);
   const thread = threads.get(entry.sessionId);
+  const updatedAt = indexEntry?.updated_at ? Date.parse(indexEntry.updated_at) : NaN;
+  return thread?.updated_at ?? (Number.isNaN(updatedAt) ? entry.fileMtimeMs : updatedAt);
+}
+
+async function entryToRow(entry: CodexSessionEntry, scan: ScanResult): Promise<SessionRow> {
+  const indexEntry = scan.titles.get(entry.sessionId);
+  const thread = scan.threads.get(entry.sessionId);
   let title = thread?.name ?? indexEntry?.thread_name?.trim() ?? "";
   if (!title) {
     if (entry.firstPrompt === undefined) {
@@ -253,12 +257,11 @@ async function entryToRow(
     }
     title = truncate(entry.firstPrompt, 120);
   }
-  const updatedAt = indexEntry?.updated_at ? Date.parse(indexEntry.updated_at) : NaN;
   return {
     id: entry.sessionId,
     title: title || "Codex session",
     directory: entry.cwd,
-    time_updated: thread?.updated_at ?? (Number.isNaN(updatedAt) ? entry.fileMtimeMs : updatedAt),
+    time_updated: resolveUpdatedAt(entry, scan),
   };
 }
 
@@ -276,9 +279,22 @@ function findEntry(entries: CodexSessionEntry[], idOrSuffix: string): CodexSessi
 
 export async function listSessions(options: SourceOptions): Promise<SessionRow[]> {
   const scan = await scanSessions(options);
-  const rows = [];
-  for (const entry of scan.entries) rows.push(await entryToRow(entry, scan));
-  return selectRecentSessions(rows, getLimit(options), options.directory);
+  const target =
+    options.directory === undefined ? undefined : normalizeDirectory(options.directory);
+  const selected = scan.entries
+    .filter(
+      (entry) =>
+        target === undefined || (entry.cwd !== "" && normalizeDirectory(entry.cwd) === target),
+    )
+    .map((entry) => ({ entry, updatedAt: resolveUpdatedAt(entry, scan) }))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, getLimit(options));
+
+  const rows: SessionRow[] = [];
+  for (const { entry } of selected) {
+    rows.push(await entryToRow(entry, scan));
+  }
+  return rows;
 }
 
 export async function findSessionById(

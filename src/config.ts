@@ -182,6 +182,10 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   codex: DEFAULT_CODEX_CONFIG,
 };
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function validateBoolean(value: unknown, key: string): asserts value is boolean | undefined {
   if (value !== undefined && typeof value !== "boolean") {
     throw new Error(`Config error: "${key}" must be a boolean`);
@@ -195,7 +199,7 @@ function validateString(value: unknown, key: string): asserts value is string | 
 }
 
 function validatePositiveNumber(value: unknown, key: string): asserts value is number | undefined {
-  if (value !== undefined && (typeof value !== "number" || value <= 0)) {
+  if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value <= 0)) {
     throw new Error(`Config error: "${key}" must be a positive number`);
   }
 }
@@ -214,28 +218,28 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
   validateString(config.extractor, "extractor");
   validateString(config.username, "username");
 
-  if (config.picker !== undefined && typeof config.picker !== "object") {
+  if (config.picker !== undefined && !isPlainObject(config.picker)) {
     throw new Error('Config error: "picker" must be an object');
   }
 
   validateString(config.picker?.databasePath, "picker.databasePath");
   validatePositiveNumber(config.picker?.limit, "picker.limit");
 
-  if (config.claude !== undefined && typeof config.claude !== "object") {
+  if (config.claude !== undefined && !isPlainObject(config.claude)) {
     throw new Error('Config error: "claude" must be an object');
   }
 
   validateString(config.claude?.projectsPath, "claude.projectsPath");
   validatePositiveNumber(config.claude?.limit, "claude.limit");
 
-  if (config.pi !== undefined && typeof config.pi !== "object") {
+  if (config.pi !== undefined && !isPlainObject(config.pi)) {
     throw new Error('Config error: "pi" must be an object');
   }
 
   validateString(config.pi?.sessionsPath, "pi.sessionsPath");
   validatePositiveNumber(config.pi?.limit, "pi.limit");
 
-  if (config.codex !== undefined && typeof config.codex !== "object") {
+  if (config.codex !== undefined && !isPlainObject(config.codex)) {
     throw new Error('Config error: "codex" must be an object');
   }
 
@@ -243,7 +247,7 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
   validateString(config.codex?.archivedPath, "codex.archivedPath");
   validatePositiveNumber(config.codex?.limit, "codex.limit");
 
-  if (config.summarize !== undefined && typeof config.summarize !== "object") {
+  if (config.summarize !== undefined && !isPlainObject(config.summarize)) {
     throw new Error('Config error: "summarize" must be an object');
   }
 
@@ -257,7 +261,7 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
 
     if (
       config.summarize.sessionSummary !== undefined &&
-      typeof config.summarize.sessionSummary !== "object"
+      !isPlainObject(config.summarize.sessionSummary)
     ) {
       throw new Error('Config error: "summarize.sessionSummary" must be an object');
     }
@@ -272,7 +276,7 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
     }
   }
 
-  if (config.navigation !== undefined && typeof config.navigation !== "object") {
+  if (config.navigation !== undefined && !isPlainObject(config.navigation)) {
     throw new Error('Config error: "navigation" must be an object');
   }
 
@@ -345,7 +349,7 @@ export function loadConfig(configPath: string = DEFAULT_CONFIG_PATH): ResolvedCo
     throw new Error(`Failed to parse config file ${configPath}: ${(err as Error).message}`);
   }
 
-  if (parsed !== null && typeof parsed !== "object") {
+  if (!isPlainObject(parsed)) {
     throw new Error(`Config error: ${configPath} must contain a JSON object`);
   }
 

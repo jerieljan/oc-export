@@ -91,12 +91,16 @@ async function exportAndRenderSingleSession(
   return htmlPath;
 }
 
-export async function exportAndRenderSession(id: string, options: PickOptions = {}): Promise<void> {
+export async function exportAndRenderSession(
+  id: string,
+  options: PickOptions = {},
+  resolvedParentRow?: SessionRow,
+): Promise<void> {
   const { config = DEFAULT_CONFIG } = options;
   const source = getSourceFromConfig(config);
   const { jsonPath, htmlPath } = resolveSessionOutputPaths(id, options.outputBase);
 
-  const parentRow = await source.findSessionById(id, { config });
+  const parentRow = resolvedParentRow ?? (await source.findSessionById(id, { config }));
   const parentCost = parentRow.cost ?? 0;
 
   let totalCost = parentCost;
@@ -166,11 +170,11 @@ export async function pickInteractive(options: PickOptions = {}): Promise<void> 
     output: process.stdout,
   });
 
-  let selectedId: string | undefined;
+  let selectedRow: SessionRow | undefined;
   try {
     // Re-prompt until the user enters a valid number; give up on EOF
     // (Ctrl-D) so a closed stdin doesn't loop forever.
-    while (selectedId === undefined) {
+    while (selectedRow === undefined) {
       let answer: string;
       try {
         answer = await rl.question("\nPick a session (number): ");
@@ -180,7 +184,7 @@ export async function pickInteractive(options: PickOptions = {}): Promise<void> 
 
       const num = parseInt(answer.trim(), 10);
       if (!Number.isNaN(num) && num >= 1 && num <= rows.length) {
-        selectedId = rows[num - 1]!.id;
+        selectedRow = rows[num - 1]!;
       } else {
         console.log(`Please enter a number between 1 and ${rows.length}.`);
       }
@@ -189,7 +193,7 @@ export async function pickInteractive(options: PickOptions = {}): Promise<void> 
     rl.close();
   }
 
-  await exportAndRenderSession(selectedId, options);
+  await exportAndRenderSession(selectedRow.id, options, selectedRow);
 }
 
 export async function pickSessionById(
@@ -199,5 +203,5 @@ export async function pickSessionById(
   const { config = DEFAULT_CONFIG } = options;
   const source = getSourceFromConfig(config);
   const row = await source.findSessionById(idOrSuffix, { config });
-  await exportAndRenderSession(row.id, options);
+  await exportAndRenderSession(row.id, options, row);
 }

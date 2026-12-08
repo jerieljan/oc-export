@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expandHome, last8, resolveOutputBase, runWithLimit } from "../src/util.js";
+import { loadConfig } from "../src/config.js";
+import { expandHome, last8, resolveOutputBase, runWithLimit, spawnWithStdin } from "../src/util.js";
 
 describe("last8", () => {
   test("returns the last 8 characters", () => {
@@ -87,5 +89,38 @@ describe("runWithLimit", () => {
 
   test("handles an empty task list", async () => {
     expect(await runWithLimit([], 4)).toEqual([]);
+  });
+});
+
+describe("loadConfig validation", () => {
+  test("rejects null, arrays, and null nested sections with clean config errors", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "oc-export-cfg-"));
+    try {
+      const write = (name: string, body: string) => {
+        const file = path.join(tempDir, name);
+        fs.writeFileSync(file, body, "utf-8");
+        return file;
+      };
+      expect(() => loadConfig(write("null.json", "null"))).toThrow("must contain a JSON object");
+      expect(() => loadConfig(write("array.json", "[]"))).toThrow("must contain a JSON object");
+      expect(() => loadConfig(write("nested-null.json", '{"picker": null}'))).toThrow(
+        '"picker" must be an object',
+      );
+      expect(() => loadConfig(write("nested-array.json", '{"codex": []}'))).toThrow(
+        '"codex" must be an object',
+      );
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("spawnWithStdin", () => {
+  test("does not crash with EPIPE when the child exits before reading stdin", async () => {
+    const result = await spawnWithStdin(
+      [process.execPath, "-e", "process.exit(2)"],
+      Buffer.alloc(1024 * 1024, "x"),
+    );
+    expect(result.exitCode).toBe(2);
   });
 });

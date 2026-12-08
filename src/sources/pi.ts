@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { selectRecentSessions } from "./session-list.js";
 import type { SessionRow, Source, SourceOptions } from "./types.js";
 
@@ -35,57 +36,64 @@ function extractUuidFromFileName(fileName: string): string | undefined {
   return match?.[1];
 }
 
-function readSessionInfo(filePath: string): PiSessionFile | null {
+async function readSessionInfo(filePath: string): Promise<PiSessionFile | null> {
   try {
     const stat = fs.statSync(filePath);
-    const text = fs.readFileSync(filePath, "utf-8");
-    const lines = text.split("\n");
+    const input = fs.createReadStream(filePath, { encoding: "utf-8" });
+    const lines = readline.createInterface({ input, crlfDelay: Infinity });
 
     let header: Record<string, unknown> | undefined;
     let title: string | undefined;
     let cwd: string | undefined;
     let sessionId: string | undefined;
+    let lineCount = 0;
 
-    for (let i = 0; i < Math.min(lines.length, 200); i++) {
-      const line = lines[i]?.trim();
-      if (!line) continue;
-      try {
-        const obj = JSON.parse(line) as Record<string, unknown>;
-        if (obj.type === "session" && !header) {
-          header = obj;
-          if (typeof obj.id === "string") sessionId = obj.id;
-          if (typeof obj.cwd === "string") cwd = obj.cwd;
-        }
-        if (obj.type === "session_info" && typeof obj.name === "string" && !title) {
-          title = obj.name;
-        }
-        if (
-          obj.type === "message" &&
-          typeof obj.message === "object" &&
-          obj.message !== null &&
-          (obj.message as Record<string, unknown>).role === "user" &&
-          !title
-        ) {
-          const content = (obj.message as Record<string, unknown>).content;
-          let prompt = "";
-          if (typeof content === "string") {
-            prompt = content;
-          } else if (Array.isArray(content)) {
-            prompt = content
-              .filter(
-                (c): c is Record<string, unknown> =>
-                  typeof c === "object" && c !== null && c.type === "text",
-              )
-              .map((c) => String(c.text || ""))
-              .join(" ");
+    try {
+      for await (const rawLine of lines) {
+        if (lineCount++ >= 200) break;
+        const line = rawLine.trim();
+        if (!line) continue;
+        try {
+          const obj = JSON.parse(line) as Record<string, unknown>;
+          if (obj.type === "session" && !header) {
+            header = obj;
+            if (typeof obj.id === "string") sessionId = obj.id;
+            if (typeof obj.cwd === "string") cwd = obj.cwd;
           }
-          prompt = prompt.replace(/\s+/g, " ").trim();
-          if (prompt) title = prompt;
+          if (obj.type === "session_info" && typeof obj.name === "string" && !title) {
+            title = obj.name;
+          }
+          if (
+            obj.type === "message" &&
+            typeof obj.message === "object" &&
+            obj.message !== null &&
+            (obj.message as Record<string, unknown>).role === "user" &&
+            !title
+          ) {
+            const content = (obj.message as Record<string, unknown>).content;
+            let prompt = "";
+            if (typeof content === "string") {
+              prompt = content;
+            } else if (Array.isArray(content)) {
+              prompt = content
+                .filter(
+                  (c): c is Record<string, unknown> =>
+                    typeof c === "object" && c !== null && c.type === "text",
+                )
+                .map((c) => String(c.text || ""))
+                .join(" ");
+            }
+            prompt = prompt.replace(/\s+/g, " ").trim();
+            if (prompt) title = prompt;
+          }
+        } catch {
+          continue;
         }
-      } catch {
-        continue;
+        if (title && header) break;
       }
-      if (title && header) break;
+    } finally {
+      lines.close();
+      input.destroy();
     }
 
     if (!sessionId) {
@@ -110,7 +118,14 @@ function readSessionInfo(filePath: string): PiSessionFile | null {
   }
 }
 
-function scanSessions(sessionsPath: string): PiSessionFile[] {
+// Scanning a sessions directory reads up to 200 lines of every session file,
+// so cache the last result per process for the CLI's list/lookup/export flow.
+let scanCache: { sessionsPath: string; files: PiSessionFile[] } | null = null;
+
+async function scanSessions(sessionsPath: string): Promise<PiSessionFile[]> {
+  if (scanCache?.sessionsPath === sessionsPath) {
+    return scanCache.files;
+  }
   if (!fs.existsSync(sessionsPath)) return [];
   const result: PiSessionFile[] = [];
 
@@ -122,11 +137,12 @@ function scanSessions(sessionsPath: string): PiSessionFile[] {
     for (const file of fs.readdirSync(projectDir)) {
       if (!file.endsWith(".jsonl")) continue;
       const filePath = path.join(projectDir, file);
-      const info = readSessionInfo(filePath);
+      const info = await readSessionInfo(filePath);
       if (info) result.push(info);
     }
   }
 
+  scanCache = { sessionsPath, files: result };
   return result;
 }
 
@@ -139,7 +155,7 @@ function mapToRow(info: PiSessionFile): SessionRow {
   };
 }
 
-export function listSessions(options: SourceOptions): SessionRow[] {
+export async function listSessions(options: SourceOptions): Promise<SessionRow[]> {
   const sessionsPath = getSessionsPath(options);
   const limit = getLimit(options);
 
@@ -147,18 +163,21 @@ export function listSessions(options: SourceOptions): SessionRow[] {
     throw new Error(`Pi sessions directory not found: ${sessionsPath}`);
   }
 
-  const files = scanSessions(sessionsPath);
+  const files = await scanSessions(sessionsPath);
   return selectRecentSessions(files.map(mapToRow), limit, options.directory);
 }
 
-export function findSessionById(idOrSuffix: string, options: SourceOptions): SessionRow {
+export async function findSessionById(
+  idOrSuffix: string,
+  options: SourceOptions,
+): Promise<SessionRow> {
   const sessionsPath = getSessionsPath(options);
 
   if (!fs.existsSync(sessionsPath)) {
     throw new Error(`Pi sessions directory not found: ${sessionsPath}`);
   }
 
-  const files = scanSessions(sessionsPath);
+  const files = await scanSessions(sessionsPath);
   const exact = files.find((f) => f.sessionId === idOrSuffix);
   if (exact) return mapToRow(exact);
 
@@ -183,7 +202,7 @@ export async function exportSessionToFile(
     throw new Error(`Pi sessions directory not found: ${sessionsPath}`);
   }
 
-  const files = scanSessions(sessionsPath);
+  const files = await scanSessions(sessionsPath);
   const file = files.find((f) => f.sessionId === id);
   if (!file) {
     throw new Error(`Pi session file not found: ${id}`);

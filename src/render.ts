@@ -43,15 +43,10 @@ export interface RenderOptions {
 
 function sanitizeSession(meta: SessionMeta, turns: Turn[]): void {
   meta.title = sanitizeText(meta.title);
-  meta.sessionId = meta.sessionId ? sanitizeText(meta.sessionId) : undefined;
-  meta.parentSessionId = meta.parentSessionId ? sanitizeText(meta.parentSessionId) : undefined;
-  meta.created = meta.created ? sanitizeText(meta.created) : undefined;
-  meta.updated = meta.updated ? sanitizeText(meta.updated) : undefined;
   meta.sessionSummary = meta.sessionSummary ? sanitizeText(meta.sessionSummary) : undefined;
 
   if (meta.subagents) {
     for (const sub of meta.subagents) {
-      sub.sessionId = sanitizeText(sub.sessionId);
       sub.title = sub.title ? sanitizeText(sub.title) : undefined;
       sub.description = sub.description ? sanitizeText(sub.description) : undefined;
     }
@@ -76,7 +71,6 @@ function sanitizeSession(meta: SessionMeta, turns: Turn[]): void {
       tool.input = sanitizeText(tool.input);
       tool.output = sanitizeText(tool.output);
       if (tool.subagent) {
-        tool.subagent.sessionId = sanitizeText(tool.subagent.sessionId);
         tool.subagent.title = tool.subagent.title ? sanitizeText(tool.subagent.title) : undefined;
         tool.subagent.description = tool.subagent.description
           ? sanitizeText(tool.subagent.description)
