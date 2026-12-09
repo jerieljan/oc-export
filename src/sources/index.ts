@@ -3,9 +3,17 @@ import { codexSource } from "./codex.js";
 import { opencodeSource } from "./opencode.js";
 import { opencode2Source } from "./opencode2.js";
 import { piSource } from "./pi.js";
+import { t3Source } from "./t3.js";
 import type { Source } from "./types.js";
 
-const sources: Source[] = [opencodeSource, opencode2Source, claudeSource, piSource, codexSource];
+const sources: Source[] = [
+  opencodeSource,
+  opencode2Source,
+  claudeSource,
+  piSource,
+  codexSource,
+  t3Source,
+];
 
 export function registerSource(source: Source): void {
   sources.unshift(source);
@@ -26,4 +34,4 @@ export function getSource(name: string): Source {
 }
 
 export type { Source, SourceOptions } from "./types.js";
-export { claudeSource, codexSource, opencode2Source, opencodeSource, piSource };
+export { claudeSource, codexSource, opencode2Source, opencodeSource, piSource, t3Source };

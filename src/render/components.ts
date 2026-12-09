@@ -9,7 +9,7 @@ import type {
   ToolCall,
   Turn,
 } from "../types.js";
-import { last8 } from "../util.js";
+import { last8, sessionFileSuffix } from "../util.js";
 
 const md = new MarkdownIt({
   html: false,
@@ -19,7 +19,7 @@ const md = new MarkdownIt({
 });
 
 function sessionHtmlPath(sessionId: string): string {
-  return `./session-${last8(sessionId)}.html`;
+  return `./session-${sessionFileSuffix(sessionId)}.html`;
 }
 
 export function escapeHtml(text: string): string {
@@ -407,6 +407,20 @@ export function renderAssistantTurn(turn: Turn, index: number): string {
     ? `<div class="message assistant-message">\n    ${content}\n  </div>`
     : "";
 
+  let visual = "";
+  if (turn.visual) {
+    const title = escapeHtml(turn.visual.title);
+    const policy =
+      '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;; font-src data:; script-src &#39;unsafe-inline&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;">';
+    // Put the policy before any source markup while preserving standards mode.
+    const document =
+      "<!doctype html>" +
+      policy +
+      (turn.visual.html ?? "").replace(/^\uFEFF?\s*(?:<!doctype html\s*>)?/i, "");
+    visual = turn.visual.html
+      ? `<figure><figcaption>${title}</figcaption><iframe sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:${turn.visual.height ?? 448}px;border:0" title="${title}" srcdoc="${escapeHtml(document)}"></iframe></figure>`
+      : `<p>HTML visual: ${title} (not embedded)</p>`;
+  }
   const referencesBlock = hasReferences ? renderTurnReferences(turn.references!, index) : "";
 
   const extensionsBlock = turn.extensions?.length ? renderExtensions(turn.extensions) : "";
@@ -420,6 +434,7 @@ export function renderAssistantTurn(turn: Turn, index: number): string {
   ${parts.join("\n")}
   ${extensionsBlock}
   ${messageBlock}
+  ${visual}
   ${referencesBlock}
 </article>`;
 }

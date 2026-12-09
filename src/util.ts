@@ -8,6 +8,12 @@ export function last8(id: string): string {
   return id.slice(-8);
 }
 
+/** Keep generated filenames and relative links safe for provider-defined IDs. */
+export function sessionFileSuffix(id: string): string {
+  const suffix = last8(id);
+  return /^[a-z0-9_-]+$/i.test(suffix) ? suffix : `~${Buffer.from(suffix).toString("hex")}`;
+}
+
 /** Expand a leading ~/ to the user's home directory. */
 export function expandHome(inputPath: string): string {
   if (inputPath.startsWith("~/") || inputPath === "~") {

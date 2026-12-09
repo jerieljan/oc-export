@@ -9,6 +9,7 @@ import { isMetaPrompt } from "./claude.js";
 import { isInjectedPrompt } from "./codex.js";
 import { codexStatePath, readThreadMetadata, type ThreadMetadata } from "./codex-state.js";
 import { normalizeDirectory } from "./session-list.js";
+import { T3_THREADS } from "./t3.js";
 
 export interface SessionReference {
   id: string;
@@ -151,6 +152,10 @@ function baseSession(extractor: string, id: string): InventorySession {
   };
 }
 
+function databasePath(config: ResolvedConfig, extractor: string): string {
+  return extractor === "t3" ? config.t3.databasePath : config.picker.databasePath;
+}
+
 function buildScopeRoots(config: ResolvedConfig, extractor: string): ScopeRoot[] {
   const locations =
     extractor === "codex"
@@ -167,7 +172,7 @@ function buildScopeRoots(config: ResolvedConfig, extractor: string): ScopeRoot[]
         ? [{ role: "projects", path: config.claude.projectsPath }]
         : extractor === "pi"
           ? [{ role: "sessions", path: config.pi.sessionsPath }]
-          : [{ role: "database", path: config.picker.databasePath }];
+          : [{ role: "database", path: databasePath(config, extractor) }];
 
   return locations.map((location) => ({
     ...location,
@@ -365,14 +370,16 @@ function mergeSessionCopy(ctx: InventoryContext, row: InventorySession, file: st
   ctx.rows.set(id, row);
 }
 
-async function scanOpencodeInventory(ctx: InventoryContext, config: ResolvedConfig): Promise<void> {
-  const file = config.picker.databasePath;
+async function scanDatabaseInventory(ctx: InventoryContext, config: ResolvedConfig): Promise<void> {
+  const file = databasePath(config, ctx.extractor);
   try {
     fs.accessSync(file, fs.constants.R_OK);
     const db = await openDatabase(file);
     try {
       const table = ctx.extractor === "opencode" ? "session" : "session_v2";
-      const records = db.prepare(`SELECT * FROM ${table}`).all();
+      const records = db
+        .prepare(ctx.extractor === "t3" ? T3_THREADS : `SELECT * FROM ${table}`)
+        .all();
       ctx.readableRoots++;
       for (const value of records) {
         const record = object(value);
@@ -388,12 +395,17 @@ async function scanOpencodeInventory(ctx: InventoryContext, config: ResolvedConf
         row.directory = string(record.directory);
         row.directory_basis = row.directory ? "database" : null;
         row.directory_semantics = row.directory ? "stored_directory" : null;
-        row.metadata_updated_at = timestamp(record.time_updated);
+        row.metadata_updated_at = timestamp(record.time_updated ?? record.updated_at);
         row.last_activity_at = row.metadata_updated_at;
         row.activity_basis = row.last_activity_at ? "database_update" : null;
         row.parent_id = string(record.parent_id);
         row.fork_session_id = string(record.fork_session_id);
-        row.is_subagent = "parent_id" in record ? row.parent_id !== null : null;
+        row.is_subagent =
+          ctx.extractor === "t3"
+            ? record.relationship === "subagent"
+            : "parent_id" in record
+              ? row.parent_id !== null
+              : null;
         row.archived =
           "time_archived" in record
             ? record.time_archived != null && record.time_archived !== 0
@@ -801,8 +813,8 @@ export async function scanSessionInventory(
     readableRoots: 0,
   };
 
-  if (extractor === "opencode" || extractor === "opencode2") {
-    await scanOpencodeInventory(ctx, config);
+  if (extractor === "opencode" || extractor === "opencode2" || extractor === "t3") {
+    await scanDatabaseInventory(ctx, config);
   } else if (extractor === "codex" || extractor === "claude" || extractor === "pi") {
     await scanFileBasedInventory(ctx, config);
   } else {
@@ -819,7 +831,9 @@ export async function scanSessionInventory(
         ? config.claude.limit
         : extractor === "pi"
           ? config.pi.limit
-          : config.picker.limit;
+          : extractor === "t3"
+            ? config.t3.limit
+            : config.picker.limit;
   const limit = options.all ? null : (options.limit ?? configuredLimit);
   const target = directory === undefined ? null : normalizeDirectory(directory);
   const matched = [...ctx.rows.values()].filter(
@@ -845,7 +859,7 @@ export async function scanSessionInventory(
       archive_policy:
         extractor === "codex"
           ? "include_archive_root"
-          : extractor.startsWith("opencode")
+          : extractor.startsWith("opencode") || extractor === "t3"
             ? "include_archived_rows"
             : "no_separate_archive_scan",
       follows_index_paths: extractor === "claude",

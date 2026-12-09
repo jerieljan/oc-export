@@ -18,9 +18,9 @@
     },
     "extractor": {
       "type": "string",
-      "enum": ["opencode", "opencode2", "claude", "pi", "codex"],
+      "enum": ["opencode", "opencode2", "claude", "pi", "codex", "t3"],
       "default": "opencode2",
-      "description": "Default session source. Valid values are 'opencode', 'opencode2', 'claude', 'pi', and 'codex'."
+      "description": "Default session source. Valid values are 'opencode', 'opencode2', 'claude', 'pi', 'codex', and 't3'."
     },
     "username": {
       "type": "string",
@@ -40,6 +40,21 @@
           "exclusiveMinimum": 0,
           "default": 20,
           "description": "Number of recent sessions shown in the interactive picker."
+        }
+      }
+    },
+    "t3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "databasePath": {
+          "type": "string",
+          "description": "Path to the T3 Code V2 database. Defaults to userdata/statev2.sqlite under T3CODE_HOME or ~/.t3."
+        },
+        "limit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Recent thread limit. Defaults to picker.limit."
         }
       }
     },

@@ -6,11 +6,13 @@ import { opencodeExtractor } from "./opencode.js";
 import { opencode2Extractor } from "./opencode2.js";
 import { openWebUIExtractor } from "./openwebui.js";
 import { piExtractor } from "./pi.js";
+import { t3Extractor } from "./t3.js";
 import type { Extractor } from "./types.js";
 
 const extractors: Extractor[] = [
   // Codex rollout records carry a top-level `type`, which the looser Claude
   // matcher also accepts; Codex must be tried first.
+  t3Extractor,
   codexExtractor,
   openWebUIExtractor,
   kagiExtractor,

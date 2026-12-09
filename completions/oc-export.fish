@@ -35,7 +35,7 @@ function __oc_export_sessions
 end
 
 complete -c oc-export -s h -l help -f -d "Show help for this command"
-complete -c oc-export -l extractor -x -a "opencode opencode2 claude pi codex" -d "Local session source"
+complete -c oc-export -l extractor -x -a "opencode opencode2 claude pi codex t3" -d "Local session source"
 complete -c oc-export -l config -rF -d "Read settings from a JSON or JSONC file"
 complete -c oc-export -n "not __fish_seen_subcommand_from ls" -l session -x -a '(__oc_export_sessions)' -d "Session ID (full ID or unique last 8 characters)"
 complete -c oc-export -n "not __fish_seen_subcommand_from ls" -l output -rF -d "Output base path"

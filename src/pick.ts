@@ -7,7 +7,7 @@ import { getSource, type Source } from "./sources/index.js";
 import type { SessionRow } from "./sources/types.js";
 import type { SummarizeOptions } from "./summarize.js";
 import type { SubagentLink } from "./types.js";
-import { last8, resolveOutputBase } from "./util.js";
+import { last8, resolveOutputBase, sessionFileSuffix } from "./util.js";
 
 export interface PickOptions {
   sanitize?: boolean;
@@ -33,7 +33,7 @@ function resolveSessionOutputPaths(
   id: string,
   outputBase?: string,
 ): { jsonPath: string; htmlPath: string } {
-  const suffix = last8(id);
+  const suffix = sessionFileSuffix(id);
   if (outputBase) {
     const { dir, base } = resolveOutputBase(outputBase);
     return {
@@ -136,7 +136,7 @@ export async function exportAndRenderSession(
 
   console.log(`Exporting ${children.length} subagent session(s)...`);
   for (const child of children) {
-    const suffix = last8(child.id);
+    const suffix = sessionFileSuffix(child.id);
     const childJsonPath = path.join(parentDir, `session-${suffix}.jsonl`);
     const childHtmlPath = path.join(parentDir, `session-${suffix}.html`);
     await exportAndRenderSingleSession(child.id, options, source, childJsonPath, childHtmlPath, {

@@ -102,6 +102,7 @@ Scroll down to the Usage section if you want to know more.
 
 These are the supported formats. This is a work in progress.
 
+- **T3 Code V2 threads** from the local SQLite database and saved oc-export JSON
 - **OpenCode V2 JSON exports** via `opencode session export` (default source: `opencode2`)
 - **OpenCode V1 JSON exports** (legacy source: `opencode`)
 - **Claude Code JSONL exports** (experimental)
@@ -119,6 +120,10 @@ The Codex source reads plain transcripts (`.jsonl`) and Zstandard-compressed tra
 The exporter reads thread names and update times from Codex’s optional `state_5.sqlite` database, using `CODEX_SQLITE_HOME` for the default sessions directory when set. If you configure `codex.sessionsPath` explicitly, the exporter looks for the database in its parent directory. If a thread has no stored name, it uses `session_index.jsonl`, then the first user prompt. Codex subagent sessions (rollouts with a `parent_thread_id`) are exported as a family: the parent HTML links to each child and the child links back to the parent. Reasoning text is only available when Codex stored readable summaries; encrypted reasoning cannot be recovered.
 
 OpenCode, OpenCode V2, and Codex sessions that spawn subagents (or forks) are exported as a family: the parent HTML links to each child session and the child HTML links back to the parent. Choosing a parent session in the picker or via `--session` exports the parent and all of its children.
+
+Use `oc-export ls --extractor t3 .` to list local T3 Code V2 threads and `oc-export --extractor t3 --session ID` to export one. The reader opens `~/.t3/userdata/statev2.sqlite` read-only and works with T3 closed. It honors `T3CODE_HOME`, or you can set `t3.databasePath` to a backup and `t3.limit` to change the list limit. Keep the sibling `attachments/` directory with the database to include published HTML visuals.
+
+A T3 export preserves the items stored on the selected thread in timeline order, including tool results, reasoning, and import notices. Run forks include the conversation up to the saved fork point. Side chats contain their own timeline. The JSON contains original content, including available HTML visuals. Sanitized HTML displays visual titles. Use `--raw` to embed visuals in isolated frames that can run inline scripts and display embedded images. Other attachments are listed by name. Live MCP App interactions require T3.
 
 Additional formats can be added by implementing an extractor in `src/extractors/` and registering it in `src/extractors/index.ts`.
 
@@ -267,7 +272,7 @@ for input or writes export files.
 The optional path matches the exact working directory, not its subdirectories.
 Relative paths, trailing slashes, and symlinks are resolved before matching.
 Filtering happens before the configured limit (`picker.limit`, or `claude.limit`,
-`pi.limit`, or `codex.limit` for that source). Results show the newest sessions first.
+`pi.limit`, `codex.limit`, or `t3.limit` for that source). Results show the newest sessions first.
 `--config` and `--extractor` work as usual; export-only flags are not accepted by `ls`.
 
 For complete retrieval, use `--all`. To set a caller-controlled cap, use
@@ -539,8 +544,10 @@ oc-export --config ~/.oc-export.jsonc session.json
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `raw` | boolean | `false` | Skip sanitization by default |
-| `extractor` | string | `opencode2` | Default session source: `opencode2` (OpenCode V2 via the `opencode` CLI), `opencode` (legacy V1), `claude`, `pi`, or `codex` |
+| `extractor` | string | `opencode2` | Default session source: `opencode2` (OpenCode V2 via the `opencode` CLI), `opencode` (legacy V1), `claude`, `pi`, `codex`, or `t3` |
 | `username` | string | — | Display name used on the user-turn badge, rendered in uppercase |
+| `t3.databasePath` | string | `$T3CODE_HOME/userdata/statev2.sqlite` | T3 V2 SQLite database. The base directory defaults to `~/.t3`. |
+| `t3.limit` | number | `picker.limit` | Number of recent T3 threads to list. |
 | `picker.databasePath` | string | `$XDG_DATA_HOME/opencode/opencode.db` | Path to the OpenCode SQLite database. Unless `XDG_DATA_HOME` is an absolute path, the base directory is `~/.local/share`. |
 | `picker.limit` | number | `20` | Number of recent sessions shown in the interactive picker and `ls` |
 | `claude.projectsPath` | string | `~/.claude/projects` | Path to the Claude Code projects directory |

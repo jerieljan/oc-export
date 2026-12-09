@@ -68,6 +68,7 @@ export interface Turn {
   header?: string;
   thinking: string[];
   tools: ToolCall[];
+  visual?: { title: string; height?: number; html?: string };
   references?: Reference[];
   content: string;
   synthetic: string[];

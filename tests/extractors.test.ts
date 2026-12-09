@@ -7,6 +7,7 @@ import { opencodeExtractor } from "../src/extractors/opencode.js";
 import { opencode2Extractor } from "../src/extractors/opencode2.js";
 import { openWebUIExtractor } from "../src/extractors/openwebui.js";
 import { piExtractor } from "../src/extractors/pi.js";
+import { t3Extractor } from "../src/extractors/t3.js";
 import type { Turn } from "../src/types.js";
 
 // -- Fixtures -----------------------------------------------------------------
@@ -771,7 +772,16 @@ describe("extractSession dispatch", () => {
     const names = getExtractors()
       .map((e) => e.name)
       .sort();
-    expect(names).toEqual(["claude", "codex", "kagi", "opencode", "opencode2", "openwebui", "pi"]);
+    expect(names).toEqual([
+      "claude",
+      "codex",
+      "kagi",
+      "opencode",
+      "opencode2",
+      "openwebui",
+      "pi",
+      "t3",
+    ]);
   });
 
   test("every registered extractor accepts its own fixture", () => {
@@ -781,5 +791,8 @@ describe("extractSession dispatch", () => {
     expect(kagiExtractor.canExtract(kagiSession)).toBe(true);
     expect(openWebUIExtractor.canExtract(openWebUISession)).toBe(true);
     expect(piExtractor.canExtract(piSession)).toBe(true);
+    expect(
+      t3Extractor.canExtract({ format: "oc-export.t3.v1", threadId: "thread", items: [] }),
+    ).toBe(true);
   });
 });

@@ -40,6 +40,7 @@ export async function listSessions(
           picker: { ...config.picker, limit },
           codex: { ...config.codex, limit },
           claude: { ...config.claude, limit },
+          t3: { ...config.t3, limit },
           pi: { ...config.pi, limit },
         };
   const rows = await source.listSessions({ config: effectiveConfig, directory });

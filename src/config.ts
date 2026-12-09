@@ -108,6 +108,7 @@ export interface UserConfig {
   extractor?: string;
   username?: string;
   picker?: Partial<PickerConfig>;
+  t3?: Partial<PickerConfig>;
   claude?: Partial<ClaudeConfig>;
   pi?: Partial<PiConfig>;
   codex?: Partial<CodexConfig>;
@@ -120,6 +121,7 @@ export interface ResolvedConfig {
   extractor: string;
   username?: string;
   picker: PickerConfig;
+  t3: PickerConfig;
   claude: ClaudeConfig;
   pi: PiConfig;
   codex: CodexConfig & { sqliteHome?: string };
@@ -173,10 +175,23 @@ function resolveCodexConfig(
 
 export const DEFAULT_CODEX_CONFIG = resolveCodexConfig();
 
+function resolveT3Config(
+  config?: Partial<PickerConfig>,
+  limit = DEFAULT_PICKER_CONFIG.limit,
+): PickerConfig {
+  return {
+    databasePath: config?.databasePath
+      ? expandHome(config.databasePath)
+      : path.join(expandHome(process.env.T3CODE_HOME || "~/.t3"), "userdata/statev2.sqlite"),
+    limit: config?.limit ?? limit,
+  };
+}
+
 export const DEFAULT_CONFIG: ResolvedConfig = {
   raw: false,
   extractor: "opencode2",
   picker: DEFAULT_PICKER_CONFIG,
+  t3: resolveT3Config(),
   claude: DEFAULT_CLAUDE_CONFIG,
   pi: DEFAULT_PI_CONFIG,
   codex: DEFAULT_CODEX_CONFIG,
@@ -231,6 +246,11 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
 
   validateString(config.claude?.projectsPath, "claude.projectsPath");
   validatePositiveNumber(config.claude?.limit, "claude.limit");
+
+  if (config.t3 !== undefined && !isPlainObject(config.t3))
+    throw new Error('Config error: "t3" must be an object');
+  validateString(config.t3?.databasePath, "t3.databasePath");
+  validatePositiveNumber(config.t3?.limit, "t3.limit");
 
   if (config.pi !== undefined && !isPlainObject(config.pi)) {
     throw new Error('Config error: "pi" must be an object');
@@ -311,6 +331,7 @@ function validateUserConfig(config: UserConfig): ResolvedConfig {
         : DEFAULT_PI_CONFIG.sessionsPath,
       limit: config.pi?.limit ?? pickerLimit,
     },
+    t3: resolveT3Config(config.t3, pickerLimit),
     codex: resolveCodexConfig(config.codex, pickerLimit),
     summarize: config.summarize ? resolveSummarizeConfig(config.summarize) : undefined,
     navigation: resolveNavigationConfig(config.navigation),
@@ -326,6 +347,7 @@ function freshDefaultConfig(): ResolvedConfig {
     picker: { ...DEFAULT_CONFIG.picker },
     claude: { ...DEFAULT_CONFIG.claude },
     pi: { ...DEFAULT_CONFIG.pi },
+    t3: resolveT3Config(),
     codex: resolveCodexConfig(),
   };
 }

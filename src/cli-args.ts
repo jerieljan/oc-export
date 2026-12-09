@@ -47,7 +47,7 @@ List recent local sessions without prompting or exporting.
 The directory filter matches the exact working directory, not subdirectories.
 Results are newest first. --all and --limit override the configured limit.
 Filtering happens before the configured limit:
-picker.limit (default: 20), overridden by claude.limit, pi.limit, or codex.limit.
+picker.limit (default: 20), overridden by claude.limit, pi.limit, codex.limit, or t3.limit.
 
 Options:
   --json             Print the compatible JSON array; empty result: []

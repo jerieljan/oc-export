@@ -14,7 +14,7 @@
   "raw": false,
 
   // Default session source. Valid values are "opencode", "opencode2", "claude",
-  // "pi", and "codex". Can be overridden with --extractor on the command line.
+  // "pi", "codex", and "t3". Can be overridden with --extractor on the command line.
   // "opencode2" uses OpenCode V2 installed as the `opencode` CLI.
   "extractor": "opencode2",
 
@@ -31,6 +31,10 @@
     // Number of recent sessions shown in the interactive picker.
     "limit": 20
   },
+
+  // T3 Code V2 uses userdata/statev2.sqlite under T3CODE_HOME or ~/.t3.
+  // To read a backup, set its database path here.
+  // "t3": { "databasePath": "~/backups/t3/userdata/statev2.sqlite", "limit": 20 },
 
   // Options for the Claude Code source.
   "claude": {

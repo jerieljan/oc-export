@@ -7,6 +7,7 @@ export interface Statement {
 }
 
 export interface Database {
+  exec(sql: string): void;
   prepare(sql: string): Statement;
   close(): void;
 }
@@ -30,7 +31,9 @@ export async function openDatabase(path: string): Promise<Database> {
       readonly: true,
       create: false,
     }) as BunDatabase;
+    db.exec("PRAGMA busy_timeout = 5000");
     return {
+      exec: (sql) => db.exec(sql),
       prepare: (sql) => {
         const stmt = db.query(sql) as unknown as {
           all(params?: Record<string, unknown>): unknown[];
@@ -51,6 +54,7 @@ export async function openDatabase(path: string): Promise<Database> {
     fileMustExist: true,
   }) as ReturnType<typeof DatabaseConstructor>;
   return {
+    exec: (sql) => db.exec(sql),
     prepare: (sql) => {
       const stmt = db.prepare(sql);
       return {

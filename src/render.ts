@@ -53,6 +53,7 @@ function sanitizeSession(meta: SessionMeta, turns: Turn[]): void {
   }
 
   for (const turn of turns) {
+    if (turn.visual) turn.visual = { title: sanitizeText(turn.visual.title) };
     turn.content = sanitizeText(turn.content);
     turn.header = turn.header ? sanitizeText(turn.header) : undefined;
     turn.thinking = turn.thinking.map(sanitizeText);

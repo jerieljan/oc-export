@@ -70,6 +70,7 @@ const kitchenSink = {
   username: "Tester",
   picker: { databasePath: "~/sessions/db.sqlite", limit: 5 },
   claude: { projectsPath: "~/claude", limit: 7 },
+  t3: { databasePath: "~/backup/statev2.sqlite", limit: 8 },
   pi: { sessionsPath: "~/pi", limit: 9 },
   codex: { sessionsPath: "~/codex/sessions", archivedPath: "~/codex/archived", limit: 11 },
   summarize: {
@@ -111,6 +112,8 @@ try {
     ["claude.projectsPath", resolved.claude.projectsPath, path.join(os.homedir(), "claude")],
     ["claude.limit", resolved.claude.limit, 7],
     ["pi.sessionsPath", resolved.pi.sessionsPath, path.join(os.homedir(), "pi")],
+    ["t3.databasePath", resolved.t3.databasePath, path.join(os.homedir(), "backup/statev2.sqlite")],
+    ["t3.limit", resolved.t3.limit, 8],
     ["pi.limit", resolved.pi.limit, 9],
     ["codex.sessionsPath", resolved.codex.sessionsPath, path.join(os.homedir(), "codex/sessions")],
     ["codex.archivedPath", resolved.codex.archivedPath, path.join(os.homedir(), "codex/archived")],
