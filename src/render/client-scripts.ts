@@ -44,7 +44,7 @@ export function scripts(navigation?: ResolvedNavigationConfig): string {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
     });
   }
 
