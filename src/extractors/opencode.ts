@@ -95,7 +95,13 @@ function isJsonSession(data: unknown): data is JsonSession {
   // carry a top-level `type` field instead. Requiring `info` on every message
   // keeps this matcher independent of extractor registration order.
   return obj.messages.every((message) => {
-    return typeof message === "object" && message !== null && "info" in message;
+    return (
+      typeof message === "object" &&
+      message !== null &&
+      "info" in message &&
+      typeof (message as { info?: unknown }).info === "object" &&
+      (message as { info?: unknown }).info !== null
+    );
   });
 }
 
@@ -107,7 +113,7 @@ function computeStats(session: JsonSession): SessionStats {
       role: message.info.role,
       cost: message.info.cost,
       tokens: message.info.tokens,
-      parts: message.parts,
+      parts: message.parts ?? [],
     })),
   );
 }
@@ -134,12 +140,13 @@ function parseJsonSession(session: JsonSession): {
     const role = message.info.role;
 
     if (role === "user") {
+      const parts = message.parts ?? [];
       turns.push({
         role: "user",
         thinking: [],
         tools: [],
-        content: collectTextParts(message.parts, false),
-        synthetic: collectSyntheticParts(message.parts),
+        content: collectTextParts(parts, false),
+        synthetic: collectSyntheticParts(parts),
       });
       continue;
     }
@@ -167,7 +174,7 @@ function parseJsonSession(session: JsonSession): {
       turns.push(turn);
     }
 
-    for (const part of message.parts) {
+    for (const part of message.parts ?? []) {
       switch (part.type) {
         case "text":
           if (part.text) {

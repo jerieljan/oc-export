@@ -51,8 +51,10 @@ function isKagiSession(data: unknown): data is KagiSession {
   }
   if (!Array.isArray(maybe.messages)) return false;
   if (maybe.messages.length === 0) return false;
-  const first = maybe.messages[0] as Record<string, unknown>;
-  return typeof first.role === "string" && typeof first.content === "string";
+  const first = maybe.messages[0];
+  if (typeof first !== "object" || first === null) return false;
+  const firstRecord = first as Record<string, unknown>;
+  return typeof firstRecord.role === "string" && typeof firstRecord.content === "string";
 }
 
 function extractThinking(content: string): {
