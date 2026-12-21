@@ -2,7 +2,7 @@
 
 export function parseTimestamp(value: string | number | undefined): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === "number") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? undefined : parsed;
 }
@@ -27,7 +27,7 @@ export function formatTimestampIsoWithTimezone(
 }
 
 export function formatDuration(ms: number | undefined): string | undefined {
-  if (ms === undefined) return undefined;
+  if (ms === undefined || !Number.isFinite(ms) || ms < 0) return undefined;
   const totalSeconds = Math.floor(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -38,11 +38,11 @@ export function formatDuration(ms: number | undefined): string | undefined {
 }
 
 export function formatCost(cost: number | undefined): string | undefined {
-  if (cost === undefined) return undefined;
+  if (cost === undefined || !Number.isFinite(cost)) return undefined;
   return `$${cost.toFixed(5)}`;
 }
 
 export function formatTokens(value: number | undefined): string | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined || !Number.isFinite(value)) return undefined;
   return value.toLocaleString();
 }

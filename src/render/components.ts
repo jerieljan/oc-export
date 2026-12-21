@@ -40,7 +40,13 @@ function hashString(text: string): number {
 }
 
 export function generateFavicon(title: string): string {
-  const initial = title.trim().slice(0, 1).toUpperCase() || "?";
+  const first = Array.from(title.trim())[0];
+  const isLoneSurrogate =
+    first !== undefined &&
+    first.length === 1 &&
+    first.charCodeAt(0) >= 0xd800 &&
+    first.charCodeAt(0) <= 0xdfff;
+  const initial = first && !isLoneSurrogate ? first.toUpperCase() : "?";
   const hue = hashString(title) % 360;
   const background = `hsl(${hue} 70% 55%)`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="${background}"/><text x="50" y="68" font-size="55" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif" font-weight="700">${escapeHtml(initial)}</text></svg>`;
@@ -417,8 +423,14 @@ export function renderAssistantTurn(turn: Turn, index: number): string {
       "<!doctype html>" +
       policy +
       (turn.visual.html ?? "").replace(/^\uFEFF?\s*(?:<!doctype html\s*>)?/i, "");
+    const height =
+      typeof turn.visual.height === "number" &&
+      Number.isFinite(turn.visual.height) &&
+      turn.visual.height > 0
+        ? Math.round(turn.visual.height)
+        : 448;
     visual = turn.visual.html
-      ? `<figure><figcaption>${title}</figcaption><iframe sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:${turn.visual.height ?? 448}px;border:0" title="${title}" srcdoc="${escapeHtml(document)}"></iframe></figure>`
+      ? `<figure><figcaption>${title}</figcaption><iframe sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:${height}px;border:0" title="${title}" srcdoc="${escapeHtml(document)}"></iframe></figure>`
       : `<p>HTML visual: ${title} (not embedded)</p>`;
   }
   const referencesBlock = hasReferences ? renderTurnReferences(turn.references!, index) : "";

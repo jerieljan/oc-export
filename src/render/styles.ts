@@ -658,7 +658,6 @@ html.dark .theme-icon-light {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   overflow-x: auto;
-  font-size: 0.85rem;
   line-height: 1.5;
 }
 

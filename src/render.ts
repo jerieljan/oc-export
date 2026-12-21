@@ -209,7 +209,7 @@ function resolveOutputPath(inputPath: string): string {
 }
 
 async function parseInputFile(resolved: string): Promise<unknown> {
-  const text = await readText(openTranscript(resolved));
+  const text = (await readText(openTranscript(resolved))).replace(/^\uFEFF/, "");
   const trimmedText = text.trim();
   if (!trimmedText) {
     throw new Error(`Input file is empty: ${resolved}`);
@@ -322,13 +322,16 @@ export async function renderFile(inputPath: string, options: RenderOptions = {})
     meta.stats.totalCost = options.totalCost;
   }
 
+  const effectiveParentTitle =
+    sanitize && options.parentTitle ? sanitizeText(options.parentTitle) : options.parentTitle;
+
   const html = buildPage(
     meta,
     turns,
     username,
     options.navigation,
     options.parentOutputPath,
-    options.parentTitle,
+    effectiveParentTitle,
     options.summarize?.sessionSummaryCollapsed,
   );
   const outputPath = options.outputPath
