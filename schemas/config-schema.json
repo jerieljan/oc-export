@@ -46,6 +46,7 @@
     "t3": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Options for the T3 Code V2 source.",
       "properties": {
         "databasePath": {
           "type": "string",

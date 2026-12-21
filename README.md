@@ -49,6 +49,7 @@ These options are configured either via flags or the config.jsonc file. See the 
 - When using the Claude Code extractor, this project reads `~/.claude/projects` directly.
 - When using the Pi extractor, this project reads `~/.pi/agent/sessions` directly.
 - When using the Codex extractor, this project reads `~/.codex` directly; no extra CLI is needed.
+- When using the T3 Code extractor, this project reads `~/.t3/userdata/statev2.sqlite` directly; no extra CLI is needed.
 - When using summarization, the `llm` CLI must be installed.
 
 ### Instructions
@@ -119,7 +120,7 @@ The Codex source reads plain transcripts (`.jsonl`) and Zstandard-compressed tra
 
 The exporter reads thread names and update times from Codex’s optional `state_5.sqlite` database, using `CODEX_SQLITE_HOME` for the default sessions directory when set. If you configure `codex.sessionsPath` explicitly, the exporter looks for the database in its parent directory. If a thread has no stored name, it uses `session_index.jsonl`, then the first user prompt. Codex subagent sessions (rollouts with a `parent_thread_id`) are exported as a family: the parent HTML links to each child and the child links back to the parent. Reasoning text is only available when Codex stored readable summaries; encrypted reasoning cannot be recovered.
 
-OpenCode, OpenCode V2, and Codex sessions that spawn subagents (or forks) are exported as a family: the parent HTML links to each child session and the child HTML links back to the parent. Choosing a parent session in the picker or via `--session` exports the parent and all of its children.
+OpenCode, OpenCode V2, Codex, and T3 Code sessions that spawn subagents (or forks) are exported as a family: the parent HTML links to each child session and the child HTML links back to the parent. Choosing a parent session in the picker or via `--session` exports the parent and all of its children.
 
 Use `oc-export ls --extractor t3 .` to list local T3 Code V2 threads and `oc-export --extractor t3 --session ID` to export one. The reader opens `~/.t3/userdata/statev2.sqlite` read-only and works with T3 closed. It honors `T3CODE_HOME`, or you can set `t3.databasePath` to a backup and `t3.limit` to change the list limit. Keep the sibling `attachments/` directory with the database to include published HTML visuals.
 
@@ -331,7 +332,7 @@ store UUID or proof of session equivalence. A move or a changed symlink target
 can change it; identical paths on different machines can match. When combining
 inventories, key records by host, `scope.store_id`, and `identity`.
 `archive_policy` is `include_archive_root` for Codex, `include_archived_rows` for
-OpenCode, or `no_separate_archive_scan` for Claude/Pi. This describes scan policy,
+OpenCode/T3, or `no_separate_archive_scan` for Claude/Pi. This describes scan policy,
 not a guarantee that an archive exists or was readable. `follows_index_paths`
 is true for Claude, whose index can reference transcripts outside the roots.
 
@@ -366,28 +367,28 @@ Extended JSON session fields:
 | `canonical_identity` | Cross-store identity when established; currently always `null`. |
 | `title`, `title_basis` | Title with basis `index`, `session_metadata`, `first_user_message`, `database`, or `fallback`. Injected Codex context and Claude command metadata are excluded from prompt-derived titles using the same heuristics as legacy listings. |
 | `directory`, `directory_basis` | Recorded directory or `null`; basis is `session_metadata`, `index`, `database`, or `null`. Pi folder names are never decoded into guessed paths. |
-| `directory_semantics` | `initial_cwd` for Codex/Pi header directories; `first_observed_cwd` for Claude transcript directories; `project_path` for Claude index directories; `stored_directory` for OpenCode; otherwise `null`. This does not identify every project a session touched. |
+| `directory_semantics` | `initial_cwd` for Codex/Pi header directories; `first_observed_cwd` for Claude transcript directories; `project_path` for Claude index directories; `stored_directory` for OpenCode/T3; otherwise `null`. This does not identify every project a session touched. |
 | `last_observed_activity_at` | Later of the message and tool timestamps, without fallback; `null` when no valid observed event time is available. Use this for ranking that excludes estimated activity. |
-| `extraction_status` | `complete` for a transcript with recognized activity events and no extraction failures; `partial` if record failures or conflicting copies may affect the result; `metadata_only` when only metadata was obtained. OpenCode database rows and unavailable indexed transcripts are metadata-only. |
+| `extraction_status` | `complete` for a transcript with recognized activity events and no extraction failures; `partial` if record failures or conflicting copies may affect the result; `metadata_only` when only metadata was obtained. OpenCode/T3 database rows and unavailable indexed transcripts are metadata-only. |
 | `copies` | Source locations and their individual timestamps, bases, extraction status, directories, relationships, archive state, and export targets. Present even for a single copy. |
 | `last_message_at` | Latest recognized user/assistant message timestamp; `null` when unavailable. Never falls back to file, index, or database updates. |
 | `last_tool_event_at` | Latest recognized tool call/result timestamp; `null` when unavailable. It does not prove that a tool succeeded or is still running. |
-| `metadata_updated_at` | Index update time, falling back to file modification time; database update time for OpenCode. |
+| `metadata_updated_at` | Index update time, falling back to file modification time; database update time for OpenCode/T3. |
 | `last_activity_at`, `activity_basis` | Latest recognized conversation-event timestamp, or a labeled approximation. |
 | `parent_id`, `fork_session_id` | Parent or fork origin when recorded; otherwise `null`. |
 | `parent_ref`, `fork_ref` | Nullable references with `id`, `identity`, `store_id`, and `resolved`. Resolution uses the full scan before directory filtering and limits; `resolved: false` means the ID is known but its record was not found. Pi absolute parent paths are resolved only when they uniquely match a scanned copy. |
 | `export_session_id` | ID to pass to `--session` with the same extractor/configuration. Claude child sessions use their available parent; unavailable targets are `null`. This identifies an export target, not a guarantee that the export command or storage will remain available. |
 | `parent_session_path` | Pi's recorded parent-session file path, when available. |
 | `is_subagent` | Relationship indicator when available; `null` means unknown. A fork alone does not imply a subagent. |
-| `archived` | Whether a Codex copy is in archive storage, or an OpenCode archive timestamp is set. For merged rows, copies must agree; `null` means unavailable or mixed states. Inspect `copies` for individual states. |
+| `archived` | Whether a Codex copy is in archive storage, or an OpenCode/T3 archive timestamp is set. For merged rows, copies must agree; `null` means unavailable or mixed states. Inspect `copies` for individual states. |
 
 All extended JSON timestamp values are UTC ISO strings or `null`.
 `last_observed_activity_at` is the later of `last_message_at` and `last_tool_event_at`.
 `last_activity_at` uses that observed timestamp when available,
 with `activity_basis: "session_event"`. If neither is available, it uses a
 labeled approximation: `file_mtime`, `index_update`, or `database_update`.
-Unknown activity has a null timestamp and basis. OpenCode currently supplies
-only database update times, so its observed, message, and tool timestamps are null.
+Unknown activity has a null timestamp and basis. OpenCode and T3 currently supply
+only database update times, so their observed, message, and tool timestamps are null.
 Missing or invalid timestamps on recognized activity events produce an
 `invalid_activity_timestamp` warning, mark the transcript `partial`, and make
 the scan incomplete. Valid earlier observations remain available. A partial
