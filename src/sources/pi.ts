@@ -134,7 +134,13 @@ async function scanSessions(sessionsPath: string): Promise<PiSessionFile[]> {
   })) {
     if (!dirEntry.isDirectory()) continue;
     const projectDir = path.join(sessionsPath, dirEntry.name);
-    for (const file of fs.readdirSync(projectDir)) {
+    let projectFiles: string[];
+    try {
+      projectFiles = fs.readdirSync(projectDir);
+    } catch {
+      continue;
+    }
+    for (const file of projectFiles) {
       if (!file.endsWith(".jsonl")) continue;
       const filePath = path.join(projectDir, file);
       const info = await readSessionInfo(filePath);
@@ -175,6 +181,10 @@ export async function findSessionById(
 
   if (!fs.existsSync(sessionsPath)) {
     throw new Error(`Pi sessions directory not found: ${sessionsPath}`);
+  }
+
+  if (!idOrSuffix) {
+    throw new Error(`Pi session not found: ${idOrSuffix}`);
   }
 
   const files = await scanSessions(sessionsPath);

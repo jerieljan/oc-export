@@ -408,7 +408,9 @@ async function scanDatabaseInventory(ctx: InventoryContext, config: ResolvedConf
               : null;
         row.archived =
           "time_archived" in record
-            ? record.time_archived != null && record.time_archived !== 0
+            ? record.time_archived != null &&
+              record.time_archived !== 0 &&
+              record.time_archived !== ""
             : null;
         mergeSessionCopy(ctx, row, file);
       }
@@ -670,7 +672,10 @@ async function scanTranscriptFile(
   }
 
   row.metadata_updated_at =
-    timestamp(thread?.updated_at ?? indexed?.updated_at ?? indexed?.modified) ?? mtime;
+    timestamp(thread?.updated_at) ??
+    timestamp(indexed?.updated_at) ??
+    timestamp(indexed?.modified) ??
+    mtime;
   row.last_message_at = lastMessage;
   row.last_tool_event_at = lastTool;
   const activity = latest(lastMessage, lastTool);

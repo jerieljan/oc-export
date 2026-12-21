@@ -168,15 +168,19 @@ async function extractFirstPrompt(filePath: string, maxBytes = 524288): Promise<
         if (record.type !== "response_item" || record.payload?.type !== "message") continue;
         if (record.payload.role !== "user") continue;
         const content = record.payload.content;
-        if (!Array.isArray(content)) continue;
-        const prompt = content
-          .map((part) =>
-            typeof part === "object" && part !== null && (part as { text?: unknown }).text
-              ? String((part as { text: unknown }).text)
-              : "",
-          )
-          .join("\n")
-          .trim();
+        const prompt =
+          typeof content === "string"
+            ? content.trim()
+            : Array.isArray(content)
+              ? content
+                  .map((part) =>
+                    typeof part === "object" && part !== null && (part as { text?: unknown }).text
+                      ? String((part as { text: unknown }).text)
+                      : "",
+                  )
+                  .join("\n")
+                  .trim()
+              : "";
         if (prompt && !isInjectedPrompt(prompt)) {
           return prompt.replace(/\s+/g, " ").trim();
         }
@@ -266,6 +270,9 @@ async function entryToRow(entry: CodexSessionEntry, scan: ScanResult): Promise<S
 }
 
 function findEntry(entries: CodexSessionEntry[], idOrSuffix: string): CodexSessionEntry {
+  if (!idOrSuffix) {
+    throw new Error(`Codex session not found: ${idOrSuffix}`);
+  }
   const exact = entries.find((entry) => entry.sessionId === idOrSuffix);
   if (exact) return exact;
 
@@ -354,7 +361,11 @@ export async function exportSessionToFile(
       type?: string;
       payload?: Record<string, unknown>;
     };
-    if (parsed.type === "session_meta" && typeof parsed.payload === "object") {
+    if (
+      parsed.type === "session_meta" &&
+      typeof parsed.payload === "object" &&
+      parsed.payload !== null
+    ) {
       parsed.payload.thread_name = title;
       outputText = `${JSON.stringify(parsed)}\n${rest}`;
     } else {

@@ -75,11 +75,18 @@ function readSessionIndex(indexPath: string): ClaudeSessionIndex | null {
 }
 
 function entryToRow(entry: ClaudeSessionIndexEntry): SessionRow {
+  const title = entry.firstPrompt ? normalizePrompt(entry.firstPrompt) : "";
+  const parsedModified = entry.modified ? Date.parse(entry.modified) : Number.NaN;
+  const timeUpdated = Number.isFinite(parsedModified)
+    ? parsedModified
+    : typeof entry.fileMtime === "number" && Number.isFinite(entry.fileMtime)
+      ? entry.fileMtime
+      : 0;
   return {
     id: entry.sessionId,
-    title: entry.firstPrompt ? normalizePrompt(entry.firstPrompt) : "Claude Code session",
+    title: title || "Claude Code session",
     directory: entry.projectPath || "",
-    time_updated: entry.modified ? Date.parse(entry.modified) : entry.fileMtime,
+    time_updated: timeUpdated,
   };
 }
 
@@ -101,6 +108,10 @@ export function findSessionById(idOrSuffix: string, options: SourceOptions): Ses
 
   if (!fs.existsSync(projectsPath)) {
     throw new Error(`Claude Code projects directory not found: ${projectsPath}`);
+  }
+
+  if (!idOrSuffix) {
+    throw new Error(`Claude session not found: ${idOrSuffix}`);
   }
 
   const entries = listSessionEntries(projectsPath);
@@ -178,7 +189,7 @@ function inferSessionFromJsonl(filePath: string): ClaudeSessionIndexEntry | null
       sessionId,
       fullPath: filePath,
       fileMtime,
-      firstPrompt: normalizePrompt(firstPrompt),
+      firstPrompt,
       messageCount: messages.length,
       created,
       modified,
@@ -209,6 +220,14 @@ function listSessionEntries(projectsPath: string): ClaudeSessionIndexEntry[] {
     const index = readSessionIndex(indexPath);
     if (!index) continue;
     for (const entry of index.entries) {
+      if (
+        !entry ||
+        typeof entry !== "object" ||
+        typeof entry.sessionId !== "string" ||
+        !entry.sessionId
+      ) {
+        continue;
+      }
       if (!seen.has(entry.sessionId)) {
         seen.add(entry.sessionId);
         entries.push(entry);
@@ -220,7 +239,13 @@ function listSessionEntries(projectsPath: string): ClaudeSessionIndexEntry[] {
   for (const entry of fs.readdirSync(projectsPath, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const projectDir = path.join(projectsPath, entry.name);
-    for (const file of fs.readdirSync(projectDir)) {
+    let projectFiles: string[];
+    try {
+      projectFiles = fs.readdirSync(projectDir);
+    } catch {
+      continue;
+    }
+    for (const file of projectFiles) {
       if (!file.endsWith(".jsonl")) continue;
       const filePath = path.join(projectDir, file);
       const inferred = inferSessionFromJsonl(filePath);
