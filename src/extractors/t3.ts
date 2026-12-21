@@ -147,8 +147,16 @@ export const t3Extractor: Extractor = {
       toolParts += turn.tools.length;
       return turn;
     });
-    const createdMs = parseTimestamp(text(data.createdAt));
-    const updatedMs = parseTimestamp(text(data.updatedAt));
+    const createdMs = parseTimestamp(
+      typeof data.createdAt === "number" || typeof data.createdAt === "string"
+        ? data.createdAt
+        : undefined,
+    );
+    const updatedMs = parseTimestamp(
+      typeof data.updatedAt === "number" || typeof data.updatedAt === "string"
+        ? data.updatedAt
+        : undefined,
+    );
     return {
       meta: {
         sessionId: data.threadId,

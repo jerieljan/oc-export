@@ -77,7 +77,7 @@ function collectMainBranch(messages: ClaudeMessage[]): ClaudeMessage[] {
   for (const message of messages) {
     if (message.uuid && message.type && !NON_CONVERSATION_TYPES.has(message.type)) {
       const ms = parseTimestamp(message.timestamp) ?? 0;
-      if (ms > latestMs) {
+      if (ms >= latestMs) {
         latestMs = ms;
         leaf = message;
       }
@@ -330,18 +330,24 @@ function extractToolCalls(
   );
 
   const userBlocks = nextUserMessage?.message?.content;
-  const results: Record<string, ContentBlock> = {};
+  const results = new Map<string, ContentBlock>();
 
   if (Array.isArray(userBlocks)) {
-    for (const block of userBlocks as ContentBlock[]) {
-      if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
-        results[block.tool_use_id] = block;
+    for (const block of userBlocks) {
+      if (
+        typeof block === "object" &&
+        block !== null &&
+        (block as ContentBlock).type === "tool_result" &&
+        typeof (block as ContentBlock).tool_use_id === "string"
+      ) {
+        const resultBlock = block as ContentBlock;
+        results.set(resultBlock.tool_use_id!, resultBlock);
       }
     }
   }
 
   return toolUseBlocks.map((toolUse) => {
-    const result = results[toolUse.id];
+    const result = results.get(toolUse.id);
     const name = toolUse.name || "Tool";
     const input = JSON.stringify(toolUse.input ?? {}, null, 2);
 

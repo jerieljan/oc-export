@@ -9,16 +9,20 @@ export function joinContent(existing: string, addition: string): string {
   return `${existing}\n\n${addition}`;
 }
 
+const CLAUDE_ESCAPE_MAP: Record<string, string> = {
+  n: "\n",
+  t: "\t",
+  r: "\r",
+  '"': '"',
+  "'": "'",
+  "\\": "\\",
+};
+
 /**
  * Undo the escaped-string encoding (\n, \t, \r, \", \', \\) found in stored
- * Claude Code message content.
+ * Claude Code message content in a single pass so escaped backslashes before
+ * letters (such as \\n) are not double-unescaped.
  */
 export function unescapeClaudeString(text: string): string {
-  return text
-    .replace(/\\n/g, "\n")
-    .replace(/\\t/g, "\t")
-    .replace(/\\r/g, "\r")
-    .replace(/\\"/g, '"')
-    .replace(/\\'/g, "'")
-    .replace(/\\\\/g, "\\");
+  return text.replace(/\\([ntr"'\\])/g, (_, ch: string) => CLAUDE_ESCAPE_MAP[ch]!);
 }

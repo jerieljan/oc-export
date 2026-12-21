@@ -98,11 +98,13 @@ function isOpenWebUISession(data: unknown): data is OpenWebUIExport {
   const firstKey = Object.keys(messages)[0];
   if (!firstKey) return false;
 
-  const firstMessage = messages[firstKey] as Record<string, unknown>;
+  const firstMessage = messages[firstKey];
+  if (typeof firstMessage !== "object" || firstMessage === null) return false;
+  const candidateMessage = firstMessage as Record<string, unknown>;
   return (
-    typeof firstMessage.role === "string" &&
-    (firstMessage.role === "user" || firstMessage.role === "assistant") &&
-    "parentId" in firstMessage
+    typeof candidateMessage.role === "string" &&
+    (candidateMessage.role === "user" || candidateMessage.role === "assistant") &&
+    "parentId" in candidateMessage
   );
 }
 
@@ -113,24 +115,32 @@ function normalizeExport(data: unknown): OpenWebUIExport {
   return data as OpenWebUIExport;
 }
 
+function toUnixMs(seconds: unknown): number | undefined {
+  return typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : undefined;
+}
+
 function buildMessageChain(history: OpenWebUIHistory): OpenWebUIMessage[] {
   const messages = history.messages;
   const chain: OpenWebUIMessage[] = [];
-  let current = messages[history.currentId];
+  const seen = new Set<string>();
+  let currentId: string | null | undefined = history.currentId;
 
-  while (current) {
+  while (currentId && !seen.has(currentId) && Object.hasOwn(messages, currentId)) {
+    seen.add(currentId);
+    const current: OpenWebUIMessage | undefined = messages[currentId];
+    if (!current) break;
     chain.push(current);
-    if (current.parentId === null) break;
-    current = messages[current.parentId];
+    currentId = current.parentId;
   }
 
   return chain.reverse();
 }
 
 function computeStats(exportObj: OpenWebUIExport, chain: OpenWebUIMessage[]): SessionStats {
-  const createdMs = exportObj.created_at * 1000;
-  const updatedMs = exportObj.updated_at * 1000;
-  const durationMs = updatedMs - createdMs;
+  const createdMs = toUnixMs(exportObj.created_at);
+  const updatedMs = toUnixMs(exportObj.updated_at);
+  const durationMs =
+    createdMs !== undefined && updatedMs !== undefined ? updatedMs - createdMs : undefined;
 
   let tokensInput = 0;
   let tokensOutput = 0;
@@ -312,11 +322,14 @@ function parseOpenWebUISession(exportObj: OpenWebUIExport): {
   const history = exportObj.chat.history;
   const chain = buildMessageChain(history);
 
+  const createdMs = toUnixMs(exportObj.created_at);
+  const updatedMs = toUnixMs(exportObj.updated_at);
+
   const meta: SessionMeta = {
     title: exportObj.title || exportObj.chat.title || "Chat Session",
     sessionId: exportObj.id || exportObj.chat.id,
-    created: formatTimestamp(exportObj.created_at * 1000),
-    updated: formatTimestamp(exportObj.updated_at * 1000),
+    created: formatTimestamp(createdMs),
+    updated: formatTimestamp(updatedMs),
     stats: computeStats(exportObj, chain),
   };
 

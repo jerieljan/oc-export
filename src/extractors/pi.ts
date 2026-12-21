@@ -227,14 +227,16 @@ function isPiSessionData(data: unknown): data is PiEntry[] {
 
 function extractText(content: string | ContentBlock[]): string {
   if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
   return content
-    .filter((block): block is TextContent => block.type === "text")
+    .filter((block): block is TextContent => block?.type === "text")
     .map((block) => block.text)
     .join("\n\n");
 }
 
 function extractImageNote(content: ContentBlock[]): string {
-  const images = content.filter((block): block is ImageContent => block.type === "image");
+  if (!Array.isArray(content)) return "";
+  const images = content.filter((block): block is ImageContent => block?.type === "image");
   if (images.length === 0) return "";
   return `\n\n[${images.length} image(s) omitted]`;
 }
@@ -466,7 +468,7 @@ function parseJsonlSession(data: PiEntry[]): {
           const thinking: string[] = [];
           const tools: ToolCall[] = [];
 
-          for (const block of message.content) {
+          for (const block of Array.isArray(message.content) ? message.content : []) {
             if (block.type === "text") {
               textContent = joinContent(textContent, block.text);
             } else if (block.type === "thinking") {
@@ -623,17 +625,18 @@ function parseJsonlSession(data: PiEntry[]): {
     }
   }
 
-  const timestamps: number[] = [];
-  if (header) {
-    const ms = parseTimestamp(header.timestamp);
-    if (ms !== undefined) timestamps.push(ms);
-  }
+  let createdMs: number | undefined;
+  let updatedMs: number | undefined;
+  const recordTimestamp = (value: string | undefined): void => {
+    const ms = parseTimestamp(value);
+    if (ms === undefined) return;
+    if (createdMs === undefined || ms < createdMs) createdMs = ms;
+    if (updatedMs === undefined || ms > updatedMs) updatedMs = ms;
+  };
+  if (header) recordTimestamp(header.timestamp);
   for (const entry of branch) {
-    const ms = parseTimestamp(entry.timestamp);
-    if (ms !== undefined) timestamps.push(ms);
+    recordTimestamp(entry.timestamp);
   }
-  const createdMs = timestamps.length > 0 ? Math.min(...timestamps) : undefined;
-  const updatedMs = timestamps.length > 0 ? Math.max(...timestamps) : undefined;
 
   let title = sessionName;
   if (!title) {
