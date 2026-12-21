@@ -35,7 +35,13 @@ export async function readThreadMetadata(file: string): Promise<Map<string, Thre
     for (const row of db
       .prepare(`SELECT id, ${name} AS name, ${updated} AS updated_at FROM threads`)
       .all() as ThreadMetadata[]) {
-      if (row.updated_at !== null && row.updated_at <= 0) row.updated_at = null;
+      if (
+        typeof row.updated_at !== "number" ||
+        !Number.isFinite(row.updated_at) ||
+        row.updated_at <= 0
+      ) {
+        row.updated_at = null;
+      }
       threads.set(row.id, row);
     }
   } finally {
