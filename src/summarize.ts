@@ -128,9 +128,9 @@ async function callLlm(model: string, systemPrompt: string, content: string): Pr
 
 export async function summarizeTurns(turns: Turn[], options: SummarizeOptions): Promise<void> {
   const thinkingPrompt =
-    options.thinkingPrompt?.trim() ?? options.prompt?.trim() ?? DEFAULT_THINKING_SUMMARY_PROMPT;
+    options.thinkingPrompt?.trim() || options.prompt?.trim() || DEFAULT_THINKING_SUMMARY_PROMPT;
   const toolsPrompt =
-    options.toolsPrompt?.trim() ?? options.prompt?.trim() ?? DEFAULT_TOOLS_SUMMARY_PROMPT;
+    options.toolsPrompt?.trim() || options.prompt?.trim() || DEFAULT_TOOLS_SUMMARY_PROMPT;
   const tasks: (() => Promise<void>)[] = [];
 
   for (const turn of turns) {
@@ -187,7 +187,7 @@ function serializeSession(turns: Turn[]): string {
 }
 
 export async function summarizeSession(turns: Turn[], options: SummarizeOptions): Promise<string> {
-  const prompt = options.sessionSummaryPrompt?.trim() ?? DEFAULT_SESSION_SUMMARY_PROMPT;
+  const prompt = options.sessionSummaryPrompt?.trim() || DEFAULT_SESSION_SUMMARY_PROMPT;
   const content = serializeSession(turns);
   return await callLlm(options.model, prompt, content);
 }

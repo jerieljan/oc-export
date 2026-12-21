@@ -173,7 +173,7 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       case "--session":
       case "--output": {
         const value = takeValue();
-        if (value === undefined) {
+        if (!value) {
           return { help: false, error: `${flag} requires a value` };
         }
         if (flag === "--extractor") args.extractor = value;

@@ -122,6 +122,14 @@ function isUnderCwd(normalized: string, cwd: string): boolean {
   return normalized === cwd || normalized.startsWith(cwd + path.sep);
 }
 
+function isWithinBase(relativePath: string): boolean {
+  return (
+    relativePath !== ".." &&
+    !relativePath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePath)
+  );
+}
+
 function relativizePath(rawPath: string, cwd: string, home: string): string {
   try {
     const isWinAbs = /^[A-Za-z]:[\\/]/.test(rawPath);
@@ -133,13 +141,13 @@ function relativizePath(rawPath: string, cwd: string, home: string): string {
     }
 
     const relToCwd = path.relative(cwd, normalized);
-    if (!relToCwd.startsWith("..")) {
+    if (isWithinBase(relToCwd)) {
       const rel = relToCwd.replace(/\\/g, "/");
       if (rel === "") return ".";
       return rel.startsWith(".") ? rel : `./${rel}`;
     }
     const relToHome = path.relative(home, normalized);
-    if (!relToHome.startsWith("..")) {
+    if (isWithinBase(relToHome)) {
       return `~/${relToHome.replace(/\\/g, "/")}`;
     }
 
