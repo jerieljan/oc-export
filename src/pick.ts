@@ -106,7 +106,7 @@ export async function exportAndRenderSession(
   let totalCost = parentCost;
   let children: SessionRow[] = [];
   if (source.findChildSessions) {
-    children = await source.findChildSessions(id, { config });
+    children = (await source.findChildSessions(id, { config })).filter((child) => child.id !== id);
     for (const child of children) {
       totalCost += child.cost ?? 0;
     }
@@ -182,7 +182,8 @@ export async function pickInteractive(options: PickOptions = {}): Promise<void> 
         throw new Error("No selection made.");
       }
 
-      const num = parseInt(answer.trim(), 10);
+      const trimmed = answer.trim();
+      const num = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
       if (!Number.isNaN(num) && num >= 1 && num <= rows.length) {
         selectedRow = rows[num - 1]!;
       } else {

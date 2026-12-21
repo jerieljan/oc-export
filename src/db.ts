@@ -31,17 +31,22 @@ export async function openDatabase(path: string): Promise<Database> {
       readonly: true,
       create: false,
     }) as BunDatabase;
-    db.exec("PRAGMA busy_timeout = 5000");
+    try {
+      db.exec("PRAGMA busy_timeout = 5000");
+    } catch (err) {
+      db.close();
+      throw err;
+    }
     return {
       exec: (sql) => db.exec(sql),
       prepare: (sql) => {
         const stmt = db.query(sql) as unknown as {
           all(params?: Record<string, unknown>): unknown[];
-          get(params?: Record<string, unknown>): unknown | undefined;
+          get(params?: Record<string, unknown>): unknown | null | undefined;
         };
         return {
           all: (params) => (params ? stmt.all(params) : stmt.all()) as unknown[],
-          get: (params) => (params ? stmt.get(params) : stmt.get()) as unknown | undefined,
+          get: (params) => (params ? stmt.get(params) : stmt.get()) ?? undefined,
         };
       },
       close: () => db.close(),

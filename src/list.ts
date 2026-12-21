@@ -8,12 +8,12 @@ export function formatSessionList(rows: SessionRow[]): string {
   // Keep each record on one line, including titles containing terminal controls.
   // biome-ignore lint/suspicious/noControlCharactersInRegex: Strip control characters from terminal output.
   const cell = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+  const formatUpdated = (ms: number): string =>
+    Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : "unknown";
   return [
     "ID\tUPDATED (UTC)\tDIRECTORY\tTITLE",
     ...rows.map((row) =>
-      [row.id, new Date(row.time_updated).toISOString(), row.directory, row.title]
-        .map(cell)
-        .join("\t"),
+      [row.id, formatUpdated(row.time_updated), row.directory, row.title].map(cell).join("\t"),
     ),
   ].join("\n");
 }

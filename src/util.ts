@@ -114,23 +114,33 @@ export function spawnToFile(command: string[], outputPath: string): Promise<stri
     // in-process stream buffer (default 64 KB) may not have drained into
     // the pipe. A real file descriptor is flushed by the OS on exit.
     const fd = fs.openSync(outputPath, "w");
-
-    const proc = spawn(command[0]!, command.slice(1), {
-      stdio: ["ignore", fd, "pipe"],
-    });
-
-    let stderr = "";
-    proc.stderr?.on("data", (data: Buffer) => {
-      stderr += data.toString("utf-8");
-    });
+    let fdClosed = false;
 
     function cleanupFd(): void {
+      if (fdClosed) return;
+      fdClosed = true;
       try {
         fs.closeSync(fd);
       } catch {
         // ignore close errors
       }
     }
+
+    let proc: ReturnType<typeof spawn>;
+    try {
+      proc = spawn(command[0]!, command.slice(1), {
+        stdio: ["ignore", fd, "pipe"],
+      });
+    } catch (err) {
+      cleanupFd();
+      reject(err);
+      return;
+    }
+
+    const stderrChunks: Buffer[] = [];
+    proc.stderr?.on("data", (data: Buffer) => {
+      stderrChunks.push(data);
+    });
 
     proc.on("error", (err: Error) => {
       cleanupFd();
@@ -140,6 +150,7 @@ export function spawnToFile(command: string[], outputPath: string): Promise<stri
     proc.on("close", (code: number | null) => {
       cleanupFd();
       if (code !== 0) {
+        const stderr = Buffer.concat(stderrChunks).toString("utf-8");
         reject(new Error(`${command[0]} failed (exit ${code}):\n${stderr || "no output"}`));
       } else {
         resolve(outputPath);
@@ -164,8 +175,8 @@ export function spawnWithStdin(command: string[], stdin: Buffer): Promise<SpawnR
       stdio: "pipe",
     });
 
-    let stdout = "";
-    let stderr = "";
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
 
     // Ignore EPIPE when the child exits before consuming stdin.
     proc.stdin.on("error", () => {});
@@ -173,15 +184,19 @@ export function spawnWithStdin(command: string[], stdin: Buffer): Promise<SpawnR
     proc.stdin.end();
 
     proc.stdout.on("data", (data: Buffer) => {
-      stdout += data.toString("utf-8");
+      stdoutChunks.push(data);
     });
     proc.stderr.on("data", (data: Buffer) => {
-      stderr += data.toString("utf-8");
+      stderrChunks.push(data);
     });
 
     proc.on("error", (err: Error) => reject(err));
     proc.on("close", (code: number | null) => {
-      resolve({ stdout, stderr, exitCode: code ?? 1 });
+      resolve({
+        stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf-8"),
+        exitCode: code ?? 1,
+      });
     });
   });
 }

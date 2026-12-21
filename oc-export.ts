@@ -46,7 +46,8 @@ async function main(): Promise<void> {
 
   let summarizeOptions: SummarizeOptions | undefined;
   if (doSummarize) {
-    if (!summarize.model) {
+    const model = summarize.model?.trim();
+    if (!model) {
       console.error("Error: Summarization requires summarize.model in config");
       process.exit(1);
     }
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
     }
 
     summarizeOptions = {
-      model: summarize.model,
+      model,
       prompt: summarize.prompt,
       thinkingPrompt: summarize.thinkingPrompt,
       toolsPrompt: summarize.toolsPrompt,
@@ -121,7 +122,7 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((err) => {
-  console.error(err.message || err);
+main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 });
